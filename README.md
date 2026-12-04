@@ -163,6 +163,130 @@ rejects the ones that are not:
 
 ---
 
+## Ontologies: what connects to what, written once
+
+A model says *this* transformer feeds *that* power train. An ontology says
+*every* transformer feeds exactly one power train, at 415 V, by cable, on its
+`lv` port. Write the rule once and a tool can check a model against it, or
+generate the connections of a model whose assets exist but whose wiring does not.
+New in v0.2, and additive: a v0.1 model is a valid v0.2 model.
+
+```yaml
+meta: { format: IndustroML-Ontology, version: "0.2", name: Yard plant }
+
+classes:
+  - { id: transformer, name: Transformer, kinds: [transformer] }
+  - { id: power-train, name: Power train, kinds: [ups] }
+  - { id: fw-pumps,    name: Facility water pump plant, kinds: [pump], labels: [facility-water] }
+  - { id: hall-inlet,  name: Hall busway inlet, points: [INLET-N1, INLET-N2] }
+
+relations:
+  - id: tx-lv
+    domain: electrical
+    from: transformer
+    to: power-train
+    multiplicity: "1:1"          # read from : to. 1:1, 1:N, N:1 or N:M
+    type: cable                  # connectionType, closed
+    medium: ac_lv_3ph            # medium, closed
+    connector: low_voltage       # master catalogue connector, closed
+    kind: LV-5000A               # the project's own link kind: a cable make-up, a pipe spec. Open
+    service: "LV 5,000 A"        # free label
+    from_port: lv                # interface ASSET.lv; {n} numbers several: in{n}
+    to_port: tx
+    from_role: out               # interfaceRole, closed
+    to_role: in
+    assign: nearest              # nearest | balanced | ordinal | explicit (+ pairs)
+    routed: true                 # false: recorded and checked, not routed or costed
+```
+
+**A class** is a named set of assets. An asset is a member when it meets every
+filter given — `kinds` (from the master catalogue), `labels` (it carries all of
+them), `containers` (it sits in one, at any depth) — or is named in `assets`.
+`points` add named terminals: in a model, the id of an asset or of one interface
+(the connection then lands on exactly that port); a tool with no model, such as a
+site-placement engine, resolves them to its own named locations. `min` is the
+fewest members a model may have. `where` and `note` only group and annotate the
+diagrams.
+
+**A relation** joins two classes in one of the five **domains** and carries the
+same closed enumerations as a model — connection `type`, `medium`, interface
+roles — so a typo is rejected, not passed on. A cable relation in the mechanical
+domain is rejected for the same reason a cable between two pipe flanges is.
+
+### Where it lives
+
+Usually in its own document, which models reference by path:
+
+```yaml
+# model.yaml
+meta: { format: IndustroML, version: "0.2" }
+ontology: ../ontologies/yard_plant.yaml
+```
+
+An ontology is a rule for a family of designs, not a fact about one of them.
+Ten layout options for one site, or every site built to one reference design,
+share it, the way a project catalogue is shared, and a change to it is one diff
+that every model is re-checked against. It is also what a tool with no
+IndustroML model reads: a layout engine pairs plant from it before any model
+exists. So the separate document (`meta.format: IndustroML-Ontology`) is the
+normal form. `ontology:` may instead hold the classes and relations inline, for
+a self-contained model or a one-off.
+
+Both validate against `industroml.schema.json`: a model against the root, an
+ontology document against `#/$defs/ontologyDocument`. `validate_industroML.py`
+picks the right one from `meta.format`.
+
+### Check, instantiate, draw
+
+```bash
+python3 ontology.py validate examples/ontologies/gb300_50mw_yard.yaml
+python3 ontology.py check       model.yaml [--ontology ONTOLOGY]   # exit 1 if a relation fails
+python3 ontology.py instantiate model.yaml [--ontology ONTOLOGY] --out wired.yaml
+python3 ontology.py diagram     examples/ontologies/gb300_50mw_yard.yaml out/ --png
+python3 generate.py examples/ontologies/gb300_50mw_yard.yaml --ontology-out out/
+```
+
+**check** reads the model's connections and reports each relation as holding or
+failing at its multiplicity: a class with no member, a member left unconnected, a
+"one" end with two partners, a member without the named interface, a class under
+its `min`. A connection counts for a relation when its type matches, it lands on
+the named ports or roles, and any `attributes.relation` it carries names this
+relation. The summary reads `13 relations hold, 364 connections`, or lists every
+problem.
+
+**instantiate** generates the connections, and any interfaces they need (id
+`ASSET.port`, with the relation's domain, medium and role), tagging each with
+`attributes.relation`. Running it twice adds nothing. Pairing:
+
+| `assign` | Pairs |
+|---|---|
+| `nearest` (default) | least total rectilinear distance between `schematic.at` positions, by optimal assignment |
+| `balanced` | as nearest, with every "one" end taking an equal share |
+| `ordinal` | by id in natural order, the k-th share of one class to the k-th of the other |
+| `explicit` | the `pairs` listed |
+
+N:M joins every member to every member. Assets that both carry
+`attributes.group` pair only within the group. IndustroML assets need not have
+positions; when any member of a `nearest` or `balanced` relation has no
+`schematic.at`, pairing falls back to `ordinal` and the report says so.
+
+**Diagrams** are one entity-relationship diagram per domain, each relation drawn
+with its multiplicity in crow's foot notation, not a count. Graphviz `.dot`
+(and `.png` if `dot` is installed) and a Mermaid `erDiagram` `.mmd`.
+
+<p align="center">
+  <img src="examples/outputs/ontology/ontology_electrical.png" alt="Electrical ontology of a 50 MW hall: utility to MV switchboard to transformer to power train to hall busway inlet, and generator to power train, each line end marked one or many" width="100%">
+</p>
+
+`examples/ontologies/gb300_50mw_yard.yaml` is the worked example: the yard plant
+of a synthetic 50 MW liquid-cooled hall, 15 classes and 13 relations across the
+electrical, mechanical and data domains. It is the same ontology the
+[SD-DC](https://github.com/sinkers/sd-dc) site-placement tool reads to pair yard
+plant in a layout search, and the tests build its plant and show both tools agree:
+172 routed connections, and 364 with the two unrouted supply relations.
+
+---
+
 ## Quick start
 
 No dependencies for JSON models. YAML needs PyYAML; full schema validation
@@ -243,10 +367,12 @@ on the drawing.
 | | |
 |---|---|
 | `industroml.schema.json` | JSON Schema 2020-12. The normative definition. |
-| `validate_industroML.py` | Schema validation plus the referential and domain checks a schema cannot express. Reads JSON or YAML. |
+| `validate_industroML.py` | Schema validation plus the referential and domain checks a schema cannot express. Reads JSON or YAML, models or ontology documents. |
+| `ontology.py` | Ontologies: validate, check a model against one, instantiate a model's connections from one, draw one. |
 | `generate.py` | Model → Mermaid, PNG, HTML tree, tree JSON, graph JSON. Domain filters, catalogue enrichment, icon mapping. |
 | `catalog/` | Master catalogue of element types with default attributes, typical interfaces and icon keys; `icon_map.yaml`; SVG icons across all five domains. |
-| `examples/models/` | Three worked models — a water plant, a comprehensive water/wastewater plant, and a data centre. All four files validate. |
+| `examples/models/` | Worked models — water plants, data centre halls, a reference electrical design. All validate. |
+| `examples/ontologies/` | Ontology documents. `gb300_50mw_yard.yaml` is the yard plant of a synthetic 50 MW hall. |
 | `examples/outputs/` | Generated artefacts, regenerated by `generate_examples.sh`. |
 | `ui/` | A Next.js 15 / React 19 editor: filtered tree view, add / edit / clone / delete, form validation. `npm test` runs 49 Jest tests across 7 suites. |
 | `extract/` | Extraction helpers for turning documents into models. |
@@ -272,7 +398,8 @@ sources worth substituting:
 
 ## Status and gaps
 
-v0.1, and honest about it.
+v0.2, and honest about it. v0.2 adds ontologies and nothing else; every v0.1
+model is still valid.
 
 - **No geometry.** Assets have no pose and no extent; a `route` is a list of
   names, not a polyline. This is the gap between a model that *describes* a
@@ -288,8 +415,12 @@ v0.1, and honest about it.
 - **`meta.units` is documentation.** Nothing converts. Attribute names carry
   their units by suffix (`length_m`, `dn_mm`, `csa_mm2`) and that is the only
   thing actually enforced — by convention, not by code.
-- **One version, no migrations.** `meta.version` is checked to be well-formed
-  and otherwise ignored.
+- **One version, no migrations.** `meta.version` is checked to be well-formed;
+  the only use made of it is that an ontology needs 0.2 or later.
+- **Ontology pairing is only as good as the positions.** `nearest` reads
+  `schematic.at`, which is a drawing coordinate, not a site position. Until assets
+  carry geometry, plan-accurate pairing belongs to a layout tool and the model
+  should record its result.
 
 ### Recently fixed
 
@@ -313,7 +444,8 @@ The examples shipped broken for a while; they do not now.
 The schema is the contract. If you add an asset kind, a medium or a connection
 type, add it to `industroml.schema.json`, to `catalog/master_catalog.yaml` with
 an icon key, and to an example that exercises it — and make sure
-`validate_industroML.py` still passes on all four models.
+`validate_industroML.py` still passes on every example. An ontology class or
+relation that names a kind, medium, domain or connector uses the same lists.
 
 ## Licence
 

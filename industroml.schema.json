@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.com/industroml.schema.json",
   "title": "IndustroML",
-  "description": "Schema for IndustroML v0.1 - cross-domain industrial site modeling",
+  "description": "Schema for IndustroML v0.2 - cross-domain industrial site modeling. A model validates against the root; an ontology document (meta.format IndustroML-Ontology) validates against #/$defs/ontologyDocument. v0.1 models are valid v0.2 models.",
   "type": "object",
   "required": ["meta", "containers", "assets", "interfaces", "connections"],
   "additionalProperties": false,
@@ -54,6 +54,18 @@
       "type": "array",
       "minItems": 1,
       "items": { "$ref": "#/$defs/connection" }
+    },
+    "ontology": {
+      "description": "Optional (v0.2). What connects to what: either the path of an ontology document, relative to this model file, or the classes and relations written inline.",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "$ref": "#/$defs/ontology"
+        }
+      ]
     }
   },
   "$defs": {
@@ -233,6 +245,308 @@
           "description": "Optional waypoints: trays, conduits, racks"
         },
         "schematic": { "$ref": "#/$defs/schematicPath" }
+      }
+    },
+    "multiplicity": {
+      "enum": [
+        "1:1",
+        "1:N",
+        "N:1",
+        "N:M"
+      ],
+      "description": "Read from : to. 1:N is one 'from' member to many 'to' members: every 'to' member has exactly one 'from' partner."
+    },
+    "ontologyClass": {
+      "type": "object",
+      "description": "A named set of assets. An asset is a member when it meets every filter given (kinds, labels, containers), or is named in assets; points add named terminals.",
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "kinds"
+          ]
+        },
+        {
+          "required": [
+            "labels"
+          ]
+        },
+        {
+          "required": [
+            "containers"
+          ]
+        },
+        {
+          "required": [
+            "assets"
+          ]
+        },
+        {
+          "required": [
+            "points"
+          ]
+        }
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "description": "Human name; diagrams and reports use it. Defaults to id."
+        },
+        "kinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/assetKind"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Asset kinds from the master catalogue; an asset matches if its kind is any of them."
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "An asset matches if it carries every one of these labels."
+        },
+        "containers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "An asset matches if it sits in any of these containers (or enclosure assets), at any depth."
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true,
+          "description": "Named assets, members whatever the filters say."
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Named terminals: in a model, the id of an asset or of an interface (the connection lands on exactly that port). Tools without a model (site placement) resolve them to their own named locations."
+        },
+        "min": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Fewest members a model may have."
+        },
+        "where": {
+          "type": "string",
+          "description": "Free grouping for diagrams, e.g. external, yard, hall."
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "ontologyRelation": {
+      "type": "object",
+      "description": "Every member of 'from' connects to members of 'to' at the multiplicity.",
+      "required": [
+        "id",
+        "domain",
+        "from",
+        "to",
+        "multiplicity"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "domain": {
+          "$ref": "#/$defs/domain"
+        },
+        "from": {
+          "$ref": "#/$defs/id",
+          "description": "Class id"
+        },
+        "to": {
+          "$ref": "#/$defs/id",
+          "description": "Class id"
+        },
+        "multiplicity": {
+          "$ref": "#/$defs/multiplicity"
+        },
+        "type": {
+          "$ref": "#/$defs/connectionType",
+          "description": "The connection type each connection is written as."
+        },
+        "medium": {
+          "$ref": "#/$defs/medium",
+          "description": "Medium of the interfaces at both ends."
+        },
+        "connector": {
+          "type": "string",
+          "description": "Master catalogue connector type (low_voltage, high_voltage, fluid, data, signal). Its connection_type must equal type."
+        },
+        "kind": {
+          "type": "string",
+          "description": "Project link kind: the name of a cable make-up or pipe specification in a project file. Open-ended."
+        },
+        "service": {
+          "type": "string",
+          "description": "Free label: what the connection carries."
+        },
+        "size": {
+          "type": "string",
+          "description": "Free label, e.g. DN150."
+        },
+        "from_port": {
+          "type": "string",
+          "description": "Port name on a 'from' member: the interface id is ASSET.PORT. {n} numbers the connections at one member (in{n} gives in1, in2, ...); {other} is the partner's id."
+        },
+        "to_port": {
+          "type": "string"
+        },
+        "from_role": {
+          "$ref": "#/$defs/interfaceRole"
+        },
+        "to_role": {
+          "$ref": "#/$defs/interfaceRole"
+        },
+        "assign": {
+          "enum": [
+            "nearest",
+            "balanced",
+            "ordinal",
+            "explicit"
+          ],
+          "description": "How an instantiator pairs members. nearest: least total rectilinear distance between schematic positions. balanced: nearest, with every 'one' end taking an equal share. ordinal: by id in natural order. explicit: the pairs listed."
+        },
+        "pairs": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "assign: explicit only. [from member, to member]."
+        },
+        "routed": {
+          "type": "boolean",
+          "default": true,
+          "description": "false: the relation is recorded and checked, but tools do not route or cost it."
+        },
+        "optional": {
+          "type": "boolean",
+          "default": false,
+          "description": "Members left unconnected are not reported."
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "Not yet confirmed by the source; diagrams draw it dashed."
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "if": {
+        "properties": {
+          "assign": {
+            "const": "explicit"
+          }
+        },
+        "required": [
+          "assign"
+        ]
+      },
+      "then": {
+        "required": [
+          "pairs"
+        ]
+      }
+    },
+    "ontology": {
+      "type": "object",
+      "description": "Classes of asset and the relations between them.",
+      "required": [
+        "classes",
+        "relations"
+      ],
+      "properties": {
+        "classes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ontologyClass"
+          }
+        },
+        "relations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ontologyRelation"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "ontologyDocument": {
+      "type": "object",
+      "description": "A reusable ontology, one per project or family of designs. Models point at it with a top-level 'ontology' path.",
+      "required": [
+        "meta",
+        "classes",
+        "relations"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "meta": {
+          "type": "object",
+          "required": [
+            "format",
+            "version"
+          ],
+          "additionalProperties": true,
+          "properties": {
+            "format": {
+              "const": "IndustroML-Ontology"
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        },
+        "classes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ontologyClass"
+          }
+        },
+        "relations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ontologyRelation"
+          }
+        }
       }
     }
   }

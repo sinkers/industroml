@@ -1,0 +1,14 @@
+erDiagram
+  dry_cooler["Dry cooler"] { }
+  fw_pumps["Facility water pump plant"] { }
+  fw_entry["Facility water entry"] { }
+  chiller["Chiller"] { }
+  chw_pumps["Chilled water pump plant"] { }
+  chw_entry["Chilled water entry"] { }
+  fuel_tank["Bulk fuel tank"] { }
+  generator["Generator"] { }
+  dry_cooler }|--|| fw_pumps : "Facility water, DN150"
+  fw_pumps ||--|| fw_entry : "Facility water, DN350"
+  chiller }|--|| chw_pumps : "Chilled water, DN250"
+  chw_pumps ||--|| chw_entry : "Chilled water, DN400"
+  fuel_tank ||--|{ generator : "Diesel, DN50"

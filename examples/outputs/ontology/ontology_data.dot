@@ -1,0 +1,14 @@
+digraph G {
+ rankdir=LR; bgcolor="#F4F1EB"; nodesep=0.45; ranksep=0.6; fontname="Calibri";
+ label="Data"; labelloc=t; fontsize=16;
+ node [shape=box, style=filled, color="#2A5A3D", fontname="Calibri", fontsize=13, margin="0.14,0.08"];
+ edge [fontname="Consolas", fontsize=10.5, color="#1F1C1A", dir=both, arrowsize=1.1];
+ subgraph cluster_0 { label="Outside the site"; fontname="Georgia"; fontsize=13; color="#8A847A"; style=dashed;
+  n0 [label="Carrier network", fillcolor="#EFE7DA"];
+ }
+ subgraph cluster_1 { label="Hall: fixed"; fontname="Georgia"; fontsize=13; color="#8A847A"; style=dashed;
+  n1 [label="Meet-me room", fillcolor="#E6EEEA"];
+ }
+ n0 -> n1 [label="Carrier fibre\ntwo diverse entries", arrowtail=teetee, arrowhead=teetee];
+ key [shape=plaintext, style="", fontname="Calibri", fontsize=10, label="Line ends: two bars = exactly one;  crow's foot = one or many.  Dashed = not routed, or to confirm."];
+}

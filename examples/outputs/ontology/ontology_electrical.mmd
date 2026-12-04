@@ -1,0 +1,16 @@
+erDiagram
+  utility["Utility connection"] { }
+  mv_switchboard["MV switchboard"] { }
+  transformer["Transformer"] { }
+  power_train["Power train"] { }
+  generator["Generator"] { }
+  hall_inlet["Hall busway inlet"] { }
+  fw_pumps["Facility water pump plant"] { }
+  chw_pumps["Chilled water pump plant"] { }
+  utility ||--|| mv_switchboard : "MV incomer"
+  mv_switchboard ||--|{ transformer : "MV feeder"
+  transformer ||--|| power_train : "LV 5,000 A"
+  generator ||--|| power_train : "LV 5,000 A standby"
+  power_train ||--|| hall_inlet : "LV 4,000 A"
+  power_train }|..|{ fw_pumps : "LV mechanical supply, not routed in this example"
+  power_train }|..|{ chw_pumps : "LV mechanical supply, not routed in this example"

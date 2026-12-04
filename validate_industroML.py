@@ -6,6 +6,10 @@ and runs referential integrity & domain/consistency checks.
 
 Usage:
   python validate_industroML.py model.json --schema industroml.schema.json
+  python validate_industroML.py ontology.yaml      # an IndustroML-Ontology document
+
+A model's optional `ontology` (inline, or the path of an ontology document) is
+validated too; checking the model against it is `ontology.py check`.
 
 Exit codes:
   0 = valid
@@ -15,6 +19,8 @@ Exit codes:
 from __future__ import annotations
 import argparse, json, os, sys, re
 from typing import Dict, Any, List, Optional, Set
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from collections import defaultdict
 
 def load_model(path: str) -> dict:
@@ -100,9 +106,34 @@ def load_kind_domains(path: str = CATALOG) -> Optional[Dict[str, Set[str]]]:
     return dict(out)
 
 
-def ref_validate(model: dict,
-                 kind_domains: Optional[Dict[str, Set[str]]] = None) -> List[str]:
+def ontology_validate(model: dict, model_path: Optional[str] = None) -> List[str]:
+    """A model's ontology section: v0.2 or later, readable, well formed."""
+    if model.get("ontology") is None:
+        return []
+    import ontology as onto_mod
     errs: List[str] = []
+    version = (model.get("meta") or {}).get("version")
+    if onto_mod.version_tuple(version) < (0, 2):
+        errs.append(f"An ontology needs meta.version 0.2 or later; the model says {version}")
+    try:
+        onto = onto_mod.resolve(model, model_path)
+    except Exception as e:
+        return errs + [f"Ontology {model.get('ontology')} could not be read: {e}"]
+    errs += [f"Ontology: {e}" for e in onto_mod.validate(onto, document=is_ontology(onto))]
+    return errs
+
+
+def is_ontology(doc: Any) -> bool:
+    return isinstance(doc, dict) and (doc.get("meta") or {}).get("format") == "IndustroML-Ontology"
+
+
+def ref_validate(model: dict,
+                 kind_domains: Optional[Dict[str, Set[str]]] = None,
+                 model_path: Optional[str] = None) -> List[str]:
+    if is_ontology(model):
+        import ontology as onto_mod
+        return onto_mod.validate(model, document=True)
+    errs: List[str] = ontology_validate(model, model_path)
 
     # ID uniqueness. Checked on the lists as written: the dicts below keep the
     # last of any repeated id, so a check on their keys can never find one.
@@ -237,8 +268,9 @@ def ref_validate(model: dict,
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("model", help="IndustroML JSON file")
-    ap.add_argument("--schema", default="industroml.schema.json", help="Schema file path")
+    ap.add_argument("model", help="IndustroML model or ontology document, JSON or YAML")
+    ap.add_argument("--schema", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "industroml.schema.json"),
+                    help="Schema file path")
     args = ap.parse_args()
 
     try:
@@ -255,6 +287,9 @@ def main():
 
     # JSON Schema validation (optional if jsonschema missing or schema failed to load)
     if schema is not None:
+        if is_ontology(model):
+            # One schema file: an ontology document is its ontologyDocument def.
+            schema = {"$ref": "#/$defs/ontologyDocument", "$defs": schema["$defs"]}
         schema_errs = try_schema_validate(model, schema)
         # Filter out the "not available" info message; report but don't fail with code 1 for that.
         real_schema_errs = [e for e in schema_errs if not e.startswith("jsonschema not available")]
@@ -277,7 +312,7 @@ def main():
     if kind_domains is None:
         print("INFO: master catalogue unreadable (PyYAML missing?); "
               "skipping the asset kind/domain check.", file=sys.stderr)
-    ref_errs = ref_validate(model, kind_domains)
+    ref_errs = ref_validate(model, kind_domains, args.model)
     if ref_errs:
         print("Referential/logic errors:", file=sys.stderr)
         for e in ref_errs:
@@ -290,7 +325,7 @@ def main():
     if ref_errs:
         sys.exit(2)
 
-    print("Valid IndustroML ✅")
+    print("Valid IndustroML ontology ✅" if is_ontology(model) else "Valid IndustroML ✅")
     sys.exit(0)
 
 if __name__ == "__main__":
