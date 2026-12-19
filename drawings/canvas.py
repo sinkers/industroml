@@ -11,6 +11,7 @@ edited in CAD without exploding anything.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
@@ -35,6 +36,11 @@ class Prim:
     kind: str                      # line, polyline, circle, arc, text, insert, solid
     layer: str
     data: dict
+    #: the model element this was drawn for, or None for sheet furniture:
+    #: {"asset": id} or {"conn": id}, or {"port": interface id, "asset":
+    #: board} for a protective device drawn from a board's port. Only the
+    #: SVG writer reads it; the DXF is the same with or without it.
+    owner: Optional[dict] = None
 
 
 @dataclass
@@ -67,13 +73,33 @@ class Block:
 class Canvas:
     def __init__(self):
         self.prims: List[Prim] = []
+        self._owner: Optional[dict] = None
+
+    @contextmanager
+    def owner(self, **who):
+        """Everything drawn inside belongs to this model element.
+
+        ``with c.owner(asset="CB-1"):`` or ``owner(conn="C-101")``. The
+        SVG groups a sheet's primitives by owner, so a web page can find
+        each asset and cable and hang a live value on it.
+        """
+        prev = self._owner
+        self._owner = who or None
+        try:
+            yield
+        finally:
+            self._owner = prev
+
+    def _add(self, prim: Prim):
+        prim.owner = self._owner
+        self.prims.append(prim)
 
     # geometry
     def line(self, a: Point, b: Point, layer="0", **kw):
-        self.prims.append(Prim("line", layer, {"a": tuple(a), "b": tuple(b), **kw}))
+        self._add(Prim("line", layer, {"a": tuple(a), "b": tuple(b), **kw}))
 
     def polyline(self, pts, layer="0", closed=False, width=0.0, **kw):
-        self.prims.append(Prim("polyline", layer, {
+        self._add(Prim("polyline", layer, {
             "pts": [tuple(p) for p in pts], "closed": closed,
             "width": width, **kw}))
 
@@ -83,29 +109,29 @@ class Canvas:
                       closed=True, **kw)
 
     def circle(self, c: Point, r: float, layer="0", **kw):
-        self.prims.append(Prim("circle", layer, {"c": tuple(c), "r": r, **kw}))
+        self._add(Prim("circle", layer, {"c": tuple(c), "r": r, **kw}))
 
     def arc(self, c: Point, r: float, start: float, end: float, layer="0", **kw):
         """Counter-clockwise from start to end, degrees."""
-        self.prims.append(Prim("arc", layer, {"c": tuple(c), "r": r,
+        self._add(Prim("arc", layer, {"c": tuple(c), "r": r,
                                               "start": start, "end": end, **kw}))
 
     def solid(self, pts, layer="0", **kw):
         """A filled triangle or quadrilateral."""
-        self.prims.append(Prim("solid", layer, {"pts": [tuple(p) for p in pts],
+        self._add(Prim("solid", layer, {"pts": [tuple(p) for p in pts],
                                                 **kw}))
 
     def text(self, at: Point, text: str, height: float, layer="0",
              align="LEFT", rotation=0.0, **kw):
         if text is None or text == "":
             return
-        self.prims.append(Prim("text", layer, {
+        self._add(Prim("text", layer, {
             "at": tuple(at), "text": str(text), "height": height,
             "align": align, "rotation": rotation, **kw}))
 
     def insert(self, block: str, at: Point, layer="0", attribs=None,
                rotation=0.0, scale=1.0):
-        self.prims.append(Prim("insert", layer, {
+        self._add(Prim("insert", layer, {
             "block": block, "at": tuple(at), "rotation": rotation,
             "scale": scale, "attribs": dict(attribs or {})}))
 
@@ -166,7 +192,7 @@ class Canvas:
                 d["at"], d["height"] = tp(d["at"]), d["height"] * k
             elif p.kind == "insert":
                 d["at"], d["scale"] = tp(d["at"]), d.get("scale", 1.0) * k
-            out.prims.append(Prim(p.kind, p.layer, d))
+            out.prims.append(Prim(p.kind, p.layer, d, p.owner))
         return out
 
 

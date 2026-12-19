@@ -195,37 +195,53 @@ def _letters(m: Model, asset: str):
     return letters or "X", re.sub(r"\D", "", tag) or tag
 
 
-def _draw_items(c, m, blocks, items, a, b, layer, label_below=True):
+def _draw_items(c, m, blocks, items, a, b, layer, label_below=True,
+                pipes=None):
     """Inline items evenly along the horizontal run a->b, line broken at
-    each symbol so the symbol is not crossed by the line."""
+    each symbol so the symbol is not crossed by the line.
+
+    pipes: the pipe ids along the run, one more than items, so each piece
+    of line is tagged with the pipe it draws.
+    """
+    pipes = list(pipes or [None] * (len(items) + 1))
+
+    def pipe(i):
+        p = pipes[min(i, len(pipes) - 1)] if pipes else None
+        return {"conn": p} if p else {}
+
     (x0, y), (x1, _) = a, b
     sign = 1 if x1 >= x0 else -1
     total = _items_len(m, blocks, items) - INLINE_GAP
     span = abs(x1 - x0)
     x = x0 + sign * max(INLINE_GAP, (span - total) / 2)
-    c.line((x0, y), (x, y), layer)
-    for it in items:
+    with c.owner(**pipe(0)):
+        c.line((x0, y), (x, y), layer)
+    for i, it in enumerate(items):
         block = _inline_block(m, it)
-        if block is None:                       # an inline instrument
-            w = 10.0
-            cx = x + sign * w / 2
-            c.circle((cx, y), 1.2, layer)
-            fn, loop = _letters(m, it)
-            c.insert("P-INST", (cx, y + 13), "P-INST",
-                     attribs={"FUNC": fn, "LOOP": loop})
-            c.line((cx, y + 1.2), (cx, y + 8), "P-SIGNAL")
-        else:
-            w = blocks[block].size[0]
-            cx = x + sign * w / 2
-            c.insert(block, (cx, y), "P-VALVE", rotation=0 if sign > 0 else 180)
-            if label_below:
-                c.text((cx, y - 4.5), m.tag(it), TXT, "P-TAG",
-                       align="TOP_CENTER")
+        with c.owner(asset=it):
+            if block is None:                       # an inline instrument
+                w = 10.0
+                cx = x + sign * w / 2
+                c.circle((cx, y), 1.2, layer)
+                fn, loop = _letters(m, it)
+                c.insert("P-INST", (cx, y + 13), "P-INST",
+                         attribs={"FUNC": fn, "LOOP": loop})
+                c.line((cx, y + 1.2), (cx, y + 8), "P-SIGNAL")
+            else:
+                w = blocks[block].size[0]
+                cx = x + sign * w / 2
+                c.insert(block, (cx, y), "P-VALVE",
+                         rotation=0 if sign > 0 else 180)
+                if label_below:
+                    c.text((cx, y - 4.5), m.tag(it), TXT, "P-TAG",
+                           align="TOP_CENTER")
         nx = x + sign * (w + INLINE_GAP)
         if it != items[-1]:
-            c.line((x + sign * w, y), (nx, y), layer)
+            with c.owner(**pipe(i + 1)):
+                c.line((x + sign * w, y), (nx, y), layer)
         x = nx
-    c.line((x - sign * INLINE_GAP, y), (x1, y), layer)
+    with c.owner(**pipe(len(items))):
+        c.line((x - sign * INLINE_GAP, y), (x1, y), layer)
 
 
 def _arrow(c, a, b, layer):
@@ -378,31 +394,32 @@ def _layout_part(m: Model, blocks, lines, equipment, plan):
 
     # equipment
     for n in equipment:
-        cx, cy = pos[n]
-        w, h = size(n)
-        if m.kind(n) == "header":
-            c.polyline([(cx, cy - h / 2), (cx, cy + h / 2)], "P-EQUIP",
-                       width=1.4)
-        else:
-            block = _equip_block(m, n)
-            att = {}
-            if block.startswith("P-INST"):
-                fn, loop = _letters(m, n)
-                att = {"FUNC": fn, "LOOP": loop}
-            c.insert(block, (cx, cy), "P-INST" if att else "P-EQUIP",
-                     attribs=att)
-        if not m.kind(n) in INSTRUMENT_LETTERS:
-            c.text((cx, cy - h / 2 - 3), m.tag(n), TAG, "P-TAG",
-                   align="TOP_CENTER")
-            sub = [m.name(n)] if m.name(n) != m.tag(n) else []
-            r = rating(m.attrs(n))
-            if r:
-                sub.append(r)
-            for i, s in enumerate(sub):
-                c.text((cx, cy - h / 2 - 3 - TAG - 1.5 - i * TXT * 1.4), s,
-                       TXT, "P-TEXT", align="TOP_CENTER")
-        plan.nodes[n] = {"rank": rank[n], "x": cx, "y": cy,
-                         "block": _equip_block(m, n)}
+        with c.owner(asset=n):
+            cx, cy = pos[n]
+            w, h = size(n)
+            if m.kind(n) == "header":
+                c.polyline([(cx, cy - h / 2), (cx, cy + h / 2)], "P-EQUIP",
+                           width=1.4)
+            else:
+                block = _equip_block(m, n)
+                att = {}
+                if block.startswith("P-INST"):
+                    fn, loop = _letters(m, n)
+                    att = {"FUNC": fn, "LOOP": loop}
+                c.insert(block, (cx, cy), "P-INST" if att else "P-EQUIP",
+                         attribs=att)
+            if not m.kind(n) in INSTRUMENT_LETTERS:
+                c.text((cx, cy - h / 2 - 3), m.tag(n), TAG, "P-TAG",
+                       align="TOP_CENTER")
+                sub = [m.name(n)] if m.name(n) != m.tag(n) else []
+                r = rating(m.attrs(n))
+                if r:
+                    sub.append(r)
+                for i, s in enumerate(sub):
+                    c.text((cx, cy - h / 2 - 3 - TAG - 1.5 - i * TXT * 1.4), s,
+                           TXT, "P-TEXT", align="TOP_CENTER")
+            plan.nodes[n] = {"rank": rank[n], "x": cx, "y": cy,
+                             "block": _equip_block(m, n)}
 
     # lines
     ymin = min(p[1] for p in pos.values()) - row_h / 2 - 10
@@ -417,6 +434,8 @@ def _layout_part(m: Model, blocks, lines, equipment, plan):
         rs, rd = rank[ln.src], rank[ln.dst]
         number = pipe_line_number(ln.pipes[0])
         chan_x0 = x_c[rs] + col_w[rs] / 2
+        ids = [p.get("id") for p in ln.pipes]
+        head, tail = {"conn": ids[0]}, {"conn": ids[-1]}
         if ln.kind == "forward":
             k = track[rs]
             track[rs] += 1
@@ -425,9 +444,10 @@ def _layout_part(m: Model, blocks, lines, equipment, plan):
             if abs(a[1] - b[1]) < 0.01:
                 xt = b[0] - 4
             first = ((a[0], a[1]), (xt, a[1]))
-            _draw_items(c, m, blocks, ln.items, *first, layer)
+            _draw_items(c, m, blocks, ln.items, *first, layer, pipes=ids)
             pts = [(xt, a[1]), (xt, b[1]), b]
-            c.polyline(pts, layer)
+            with c.owner(**tail):
+                c.polyline(pts, layer)
             if abs(a[1] - b[1]) < 0.01:
                 runs = [(a, b)]
             else:
@@ -445,19 +465,22 @@ def _layout_part(m: Model, blocks, lines, equipment, plan):
             kin = track[("in", rd)]
             track[("in", rd)] += 1
             xe = x_c[rd] - col_w[rd] / 2 - 8 - kin * 4
-            c.line(a, (xt, a[1]), layer)
-            c.polyline([(xt, a[1]), (xt, ly)], layer)
+            with c.owner(**head):
+                c.line(a, (xt, a[1]), layer)
+                c.polyline([(xt, a[1]), (xt, ly)], layer)
             lane = ((xt, ly), (xe, ly))
-            _draw_items(c, m, blocks, ln.items, *lane, layer)
-            c.polyline([(xe, ly), (xe, b[1]), b], layer)
+            _draw_items(c, m, blocks, ln.items, *lane, layer, pipes=ids)
+            with c.owner(**tail):
+                c.polyline([(xe, ly), (xe, b[1]), b], layer)
             runs = [lane, (a, (xt, a[1])), ((xe, b[1]), b)]
         runs.sort(key=lambda r: -abs(r[1][0] - r[0][0]))
-        pending.append((number, runs))
+        pending.append((number, runs, ids[0]))
         seg = runs[0]
-        if not ln.items:
-            _arrow(c, *seg, layer)
-        else:
-            _arrow(c, (b[0] - 6, b[1]), b, layer)
+        with c.owner(**tail):
+            if not ln.items:
+                _arrow(c, *seg, layer)
+            else:
+                _arrow(c, (b[0] - 6, b[1]), b, layer)
     _place_labels(c, blocks, pending)
     return c
 
@@ -494,7 +517,7 @@ def _place_labels(c, blocks, pending):
     longest that is clear of every symbol and label already placed."""
     from .canvas import text_box
     taken = [b for b in (_box(p, blocks) for p in c.prims) if b]
-    for number, runs in pending:
+    for number, runs, conn in pending:
         choice = None
         # first a run the label fits along, then any run it can overhang,
         # always clear of what is already drawn
@@ -531,7 +554,8 @@ def _place_labels(c, blocks, pending):
             choice = (d, (min(p[0] for p in pts), min(p[1] for p in pts),
                           max(p[0] for p in pts), max(p[1] for p in pts)))
         d, bx = choice
-        c.text(d["at"], number, TXT, "P-LINE-TEXT", align=d["align"])
+        with c.owner(**({"conn": conn} if conn else {})):
+            c.text(d["at"], number, TXT, "P-LINE-TEXT", align=d["align"])
         taken.append(bx)
 
 
@@ -586,76 +610,78 @@ def layout_placed(m: Model, blocks):
     c = Canvas()
     half = {}                           # how far a pipe stops short
     for a in sorted(ids, key=lambda a: m.order.get(a, 0)):
-        sch = m.schematic(a)
-        x, y = P(sch["at"])
-        kind = m.kind(a)
-        plan.nodes[a] = {"x": x, "y": y}
-        if kind in PID_JUNCTIONS or m.attrs(a).get("junction"):
+        with c.owner(asset=a):
+            sch = m.schematic(a)
+            x, y = P(sch["at"])
+            kind = m.kind(a)
+            plan.nodes[a] = {"x": x, "y": y}
+            if kind in PID_JUNCTIONS or m.attrs(a).get("junction"):
+                half[a] = 0.0
+                continue
+            rot = sch.get("rotation", 0)
+            block = _inline_block(m, a)
+            if block or kind in INSTRUMENT_LETTERS or kind in (
+                    "pressure_gauge", "temperature_indicator"):
+                if block:
+                    c.insert(block, (x, y), "P-VALVE", rotation=rot,
+                             scale=PLACED_SYMBOL)
+                    half[a] = blocks[block].size[0] * PLACED_SYMBOL / 2
+                else:
+                    fn, loop = _letters(m, a)
+                    c.insert("P-INST", (x, y), "P-INST", scale=PLACED_SYMBOL,
+                             attribs={"FUNC": fn, "LOOP": loop})
+                    half[a] = 5 * PLACED_SYMBOL
+                if kind == "flexible_connection":
+                    continue                   # untagged on the source
+                if rot in (90, 270):
+                    c.text((x + 2.6, y), m.tag(a), PLACED_TAG, "P-TAG",
+                           align="MIDDLE_LEFT")
+                else:
+                    c.text((x, y - 2.6), m.tag(a), PLACED_TAG, "P-TAG",
+                           align="TOP_CENTER")
+                continue
+            sw, sh = sch.get("size", (1.0, 1.0))
+            if a not in on_pipe:
+                # an outline only, labelled: a rack, a room item
+                c.rect((x - sw * k / 2, y - sh * k / 2),
+                       (x + sw * k / 2, y + sh * k / 2), "P-EQUIP")
+                label = m.attrs(a).get("label") or m.tag(a)
+                c.text((x, y), label, min(TAG, sw * k * 0.3), "P-TAG",
+                       align="MIDDLE_CENTER", rotation=90 if sh > sw else 0)
+                continue
+            block = _equip_block(m, a)
+            bw, bh = blocks[block].size
+            sc = min(sw * k / bw, sh * k / bh)
+            c.insert(block, (x, y), "P-EQUIP", scale=sc)
+            c.rect((x - sw * k / 2, y - sh * k / 2), (x + sw * k / 2, y + sh * k / 2),
+                   "P-TEXT", linetype="DASHED")
+            c.text((x, y - sh * k / 2 - 1.5), m.tag(a), TAG, "P-TAG",
+                   align="TOP_CENTER")
             half[a] = 0.0
-            continue
-        rot = sch.get("rotation", 0)
-        block = _inline_block(m, a)
-        if block or kind in INSTRUMENT_LETTERS or kind in (
-                "pressure_gauge", "temperature_indicator"):
-            if block:
-                c.insert(block, (x, y), "P-VALVE", rotation=rot,
-                         scale=PLACED_SYMBOL)
-                half[a] = blocks[block].size[0] * PLACED_SYMBOL / 2
-            else:
-                fn, loop = _letters(m, a)
-                c.insert("P-INST", (x, y), "P-INST", scale=PLACED_SYMBOL,
-                         attribs={"FUNC": fn, "LOOP": loop})
-                half[a] = 5 * PLACED_SYMBOL
-            if kind == "flexible_connection":
-                continue                   # untagged on the source
-            if rot in (90, 270):
-                c.text((x + 2.6, y), m.tag(a), PLACED_TAG, "P-TAG",
-                       align="MIDDLE_LEFT")
-            else:
-                c.text((x, y - 2.6), m.tag(a), PLACED_TAG, "P-TAG",
-                       align="TOP_CENTER")
-            continue
-        sw, sh = sch.get("size", (1.0, 1.0))
-        if a not in on_pipe:
-            # an outline only, labelled: a rack, a room item
-            c.rect((x - sw * k / 2, y - sh * k / 2),
-                   (x + sw * k / 2, y + sh * k / 2), "P-EQUIP")
-            label = m.attrs(a).get("label") or m.tag(a)
-            c.text((x, y), label, min(TAG, sw * k * 0.3), "P-TAG",
-                   align="MIDDLE_CENTER", rotation=90 if sh > sw else 0)
-            continue
-        block = _equip_block(m, a)
-        bw, bh = blocks[block].size
-        sc = min(sw * k / bw, sh * k / bh)
-        c.insert(block, (x, y), "P-EQUIP", scale=sc)
-        c.rect((x - sw * k / 2, y - sh * k / 2), (x + sw * k / 2, y + sh * k / 2),
-               "P-TEXT", linetype="DASHED")
-        c.text((x, y - sh * k / 2 - 1.5), m.tag(a), TAG, "P-TAG",
-               align="TOP_CENTER")
-        half[a] = 0.0
     for conn in pipes:
-        a, b = m.asset_of(conn["from"]), m.asset_of(conn["to"])
-        attrs = conn.get("attributes") or {}
-        path = m.path(conn) or [m.schematic(a)["at"], m.schematic(b)["at"]]
-        pts = [P(p) for p in path]
-        pts = _trim(pts, half.get(a, 0.0), half.get(b, 0.0))
-        if len(pts) < 2:
-            continue
-        layer = layer_for_service(attrs.get("service"))
-        c.polyline(pts, layer)
-        seg = max(zip(pts, pts[1:]), key=lambda s: abs(s[1][0] - s[0][0])
-                  + abs(s[1][1] - s[0][1]))
-        length = abs(seg[1][0] - seg[0][0]) + abs(seg[1][1] - seg[0][1])
-        if length > 12:
-            _arrow(c, *seg, layer)
-        if attrs.get("dn_mm") and length > 24:
-            # the size, beside the run, a little way along from the arrow
-            (x0_, y0_), (x1_, y1_) = seg
-            mx, my = x0_ + (x1_ - x0_) * 0.3, y0_ + (y1_ - y0_) * 0.3
-            vertical = abs(x1_ - x0_) < abs(y1_ - y0_)
-            c.text((mx - 0.8, my) if vertical else (mx, my + 0.8),
-                   f"DN{attrs['dn_mm']}", 1.4, "P-LINE-TEXT",
-                   align="BOTTOM_CENTER", rotation=90 if vertical else 0)
+        with c.owner(conn=conn.get("id")):
+            a, b = m.asset_of(conn["from"]), m.asset_of(conn["to"])
+            attrs = conn.get("attributes") or {}
+            path = m.path(conn) or [m.schematic(a)["at"], m.schematic(b)["at"]]
+            pts = [P(p) for p in path]
+            pts = _trim(pts, half.get(a, 0.0), half.get(b, 0.0))
+            if len(pts) < 2:
+                continue
+            layer = layer_for_service(attrs.get("service"))
+            c.polyline(pts, layer)
+            seg = max(zip(pts, pts[1:]), key=lambda s: abs(s[1][0] - s[0][0])
+                      + abs(s[1][1] - s[0][1]))
+            length = abs(seg[1][0] - seg[0][0]) + abs(seg[1][1] - seg[0][1])
+            if length > 12:
+                _arrow(c, *seg, layer)
+            if attrs.get("dn_mm") and length > 24:
+                # the size, beside the run, a little way along from the arrow
+                (x0_, y0_), (x1_, y1_) = seg
+                mx, my = x0_ + (x1_ - x0_) * 0.3, y0_ + (y1_ - y0_) * 0.3
+                vertical = abs(x1_ - x0_) < abs(y1_ - y0_)
+                c.text((mx - 0.8, my) if vertical else (mx, my + 0.8),
+                       f"DN{attrs['dn_mm']}", 1.4, "P-LINE-TEXT",
+                       align="BOTTOM_CENTER", rotation=90 if vertical else 0)
     return c, plan
 
 
