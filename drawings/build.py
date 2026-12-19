@@ -71,11 +71,14 @@ def _info(m: Model, kind: str, sheet_no: str, model_path: str) -> Dict:
 
 def draw(model_path: str, out_dir: str, kinds=("sld", "pid"),
          plot: bool = True, mono: bool = False, flat: bool = False,
-         split: str = "auto", size: Optional[str] = None) -> Dict:
+         split: str = "auto", size: Optional[str] = None,
+         svg: bool = False) -> Dict:
     """Write each drawing in kinds for the model. Returns a report.
 
     split: "auto" breaks an SLD that would need an A0 sheet into an overall
     sheet and a sheet per final board; "always" and "never" force it.
+    svg: also write each sheet as SVG with its JSON index (svg.py), and a
+    site map from each asset to the sheets it is drawn on.
     """
     from .dxf import plot as plot_dxf
     from .dxf import write
@@ -127,6 +130,7 @@ def draw(model_path: str, out_dir: str, kinds=("sld", "pid"),
     total = len(jobs)
     per_kind = {k: sum(1 for j in jobs if j[0] == k) for k in kinds}
     seen = dict.fromkeys(kinds, 0)
+    svg_sheets = []
     for i, (kind, sub, diagram, plan) in enumerate(jobs, 1):
         spec = KINDS[kind]
         seen[kind] += 1
@@ -153,15 +157,45 @@ def draw(model_path: str, out_dir: str, kinds=("sld", "pid"),
         entry = {"kind": kind, "sheet": i, "title": info["subtitle"],
                  "warnings": plan.warnings, "nodes": len(plan.nodes),
                  **meta, "dxf": os.path.basename(base) + ".dxf"}
+        if svg:
+            entry.update(_write_svg(m, sheet, blocks, base, meta, info, kind,
+                                    i, total, svg_sheets))
         if plot:
             plot_dxf(base + ".dxf", meta["paper_mm"], pdf=base + ".pdf",
                      png=base + ".png", mono=mono)
             entry.update(pdf=os.path.basename(base) + ".pdf",
                          png=os.path.basename(base) + ".png")
         report["drawings"].append(entry)
+    if svg:
+        from .svg import update_map
+        report["svg_map"] = f"{stem}_svg_map.json"
+        update_map(os.path.join(out_dir, report["svg_map"]),
+                   os.path.basename(model_path), sha, svg_sheets, kinds)
     with open(os.path.join(out_dir, f"{stem}_drawings.json"), "w") as fh:
         json.dump(report, fh, indent=1)
     return report
+
+
+def _write_svg(m, sheet, blocks, base, meta, info, kind, i, total, sheets):
+    """The sheet as SVG and its index; notes the sheet for the site map."""
+    from . import svg
+    name = os.path.basename(base)
+    head = {"sheet": i, "of": total, "kind": kind,
+            "title": info["subtitle"], "number": info["number"],
+            "size": meta["size"], "svg": name + ".svg",
+            "viewBox": [0, 0, *meta["paper_mm"]]}
+    recs = svg.write(sheet, blocks, base + ".svg", meta["paper_mm"], m,
+                     attrs={"kind": kind, "sheet": i,
+                            "title": info["subtitle"],
+                            "number": info["number"]})
+    idx = svg.index(m, recs, head)
+    with open(base + "_svg_index.json", "w") as fh:
+        json.dump(idx, fh, indent=1)
+    sheets.append({**{k: head[k] for k in ("sheet", "kind", "title", "svg")},
+                   "index": name + "_svg_index.json",
+                   "_ids": {f: [e["id"] for e in idx[f]]
+                            for f in ("assets", "connections", "ports")}})
+    return {"svg": name + ".svg", "svg_index": name + "_svg_index.json"}
 
 
 def Model_load(path):

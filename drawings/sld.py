@@ -383,6 +383,16 @@ def layout(m: Model, blocks, feeds: Optional[List[Feed]] = None,
         out.extend(_inline_device(m, a) for a in f.devices)
         return out
 
+    def owners(f):
+        """Who each of devs(f) belongs to, and the cable drawn above it."""
+        out = []
+        if L.is_board(f.src) and _device_for_port(m, f.src_port):
+            out.append(({"port": f.src_port, "board": f.src},
+                        f.cables[0]["id"]))
+        out.extend(({"asset": a}, f.cables[i]["id"])
+                   for i, a in enumerate(f.devices))
+        return out
+
     def incomer(n, port):
         return _device_for_port(m, port) if L.is_board(n) else None
 
@@ -443,88 +453,90 @@ def layout(m: Model, blocks, feeds: Optional[List[Feed]] = None,
 
     # ---- nodes
     for n in nodes:
-        x, yt = L.x[n], y_top[rank[n]]
-        info = {"rank": rank[n], "x": x, "y": yt}
-        if L.is_board(n):
-            xs = [L.slot_x[id(f)] for f in L.slots[n]] or [x]
-            half = L.own_width(n, blocks) / 2 - 4
-            x0 = min(min(xs) - 8, x - half)
-            x1 = max(max(xs) + 8, x + half)
-            incs = [incomer(n, f.dst_port) for f in feeds
-                    if f.dst == n and f.kind != "tie"]
-            inc_h = max((dev_h([d]) for d in incs if d), default=0)
-            label_h = TAG + 3 + len(L.label_lines(n)) * LINE_GAP
-            yb = yt - max(inc_h + 4, label_h + 2)
-            out_h = max((dev_h(devs(f)) for f in L.slots[n]), default=0)
-            c.polyline([(x0, yb), (x1, yb)], "E-BUSBAR", width=1.0)
-            c.rect((x0 - 4, yb - out_h - 4), (x1 + 4, yt), "E-ENCL")
-            a = m.attrs(n)
-            c.text((x0 - 2, yt - 2), m.tag(n), TAG, "E-TAG",
-                   align="TOP_LEFT")
-            for i, s in enumerate(L.label_lines(n)):
-                c.text((x0 - 2, yt - 2 - TAG - 1.5 - i * LINE_GAP), s, TXT,
-                       "E-TEXT", align="TOP_LEFT")
-            if n in refs:
-                c.text(((x0 + x1) / 2, yb - out_h - 7), refs[n], TXT,
-                       "E-TEXT", align="TOP_CENTER")
-            port_xy[n] = {"top": (x, yt), "bus": (x0, x1, yb),
-                          "inc_h": inc_h}
-            enclosure_w[n] = (x0 - 4, x1 + 4)
-            info.update(kind="board", busbar=[x0, x1, yb])
-        else:
-            b = blocks[L.block(n)]
-            h = b.size[1]
-            cy = yt - h / 2
-            a = m.attrs(n)
-            names = {d.tag for d in b.attdefs}
-            att = {}
-            if "TAG" in names:
-                att["TAG"] = m.tag(n)
-            if "RATING" in names:
-                att["RATING"] = rating(a)
-            if "VOLTS" in names:
-                att["VOLTS"] = volts(a)
-            if "VECTOR" in names:
-                att["VECTOR"] = a.get("vector_group", "")
-            if "LABEL" in names:
-                att["LABEL"] = m.kind(n).replace("_", " ").upper()[:12]
-            c.insert(L.block(n), (x, cy), "E-EQUIP", attribs=att)
-            ports = {k: (x + px, cy + py) for k, (px, py) in b.ports.items()}
-            ports.setdefault("top", (x, cy + h / 2))
-            ports.setdefault("bottom", (x, cy - h / 2))
-            if "top2" not in ports:
-                ports["top2"] = (ports["top"][0] + 4, ports["top"][1])
-            if not L.slots[n]:
-                lines = [] if "TAG" in names else [m.tag(n)]
-                lines += [] if "RATING" in names else L.label_lines(n)
-                if lines and "TAG" not in names:
-                    _rotated_lines(c, x - (len(lines) * TXT * 1.35) / 2 - 0.5,
-                                   cy - h / 2 - 2, lines, "E-TEXT",
-                                   downward=True)
-            elif "TAG" not in names:
-                tx = x + b.size[0] / 2 + 3
-                c.text((tx, cy + 2), m.tag(n), TAG, "E-TAG",
-                       align="BOTTOM_LEFT")
+        with c.owner(**_who(m, n)):
+            x, yt = L.x[n], y_top[rank[n]]
+            info = {"rank": rank[n], "x": x, "y": yt}
+            if L.is_board(n):
+                xs = [L.slot_x[id(f)] for f in L.slots[n]] or [x]
+                half = L.own_width(n, blocks) / 2 - 4
+                x0 = min(min(xs) - 8, x - half)
+                x1 = max(max(xs) + 8, x + half)
+                incs = [incomer(n, f.dst_port) for f in feeds
+                        if f.dst == n and f.kind != "tie"]
+                inc_h = max((dev_h([d]) for d in incs if d), default=0)
+                label_h = TAG + 3 + len(L.label_lines(n)) * LINE_GAP
+                yb = yt - max(inc_h + 4, label_h + 2)
+                out_h = max((dev_h(devs(f)) for f in L.slots[n]), default=0)
+                c.polyline([(x0, yb), (x1, yb)], "E-BUSBAR", width=1.0)
+                c.rect((x0 - 4, yb - out_h - 4), (x1 + 4, yt), "E-ENCL")
+                a = m.attrs(n)
+                c.text((x0 - 2, yt - 2), m.tag(n), TAG, "E-TAG",
+                       align="TOP_LEFT")
                 for i, s in enumerate(L.label_lines(n)):
-                    c.text((tx, cy - i * LINE_GAP), s, TXT, "E-TEXT",
-                           align="TOP_LEFT")
-            if len(L.slots[n]) > 1:
-                xs = [L.slot_x[id(f)] for f in L.slots[n]]
-                yb = ports["bottom"][1] - 5
-                c.line(ports["bottom"], (x, yb), "E-LV")
-                c.line((min(xs), yb), (max(xs), yb), "E-LV", width=0.35)
-                ports["branch"] = yb
-            port_xy[n] = ports
-            info.update(kind=m.kind(n), block=L.block(n))
-        plan.nodes[n] = info
+                    c.text((x0 - 2, yt - 2 - TAG - 1.5 - i * LINE_GAP), s, TXT,
+                           "E-TEXT", align="TOP_LEFT")
+                if n in refs:
+                    c.text(((x0 + x1) / 2, yb - out_h - 7), refs[n], TXT,
+                           "E-TEXT", align="TOP_CENTER")
+                port_xy[n] = {"top": (x, yt), "bus": (x0, x1, yb),
+                              "inc_h": inc_h}
+                enclosure_w[n] = (x0 - 4, x1 + 4)
+                info.update(kind="board", busbar=[x0, x1, yb])
+            else:
+                b = blocks[L.block(n)]
+                h = b.size[1]
+                cy = yt - h / 2
+                a = m.attrs(n)
+                names = {d.tag for d in b.attdefs}
+                att = {}
+                if "TAG" in names:
+                    att["TAG"] = m.tag(n)
+                if "RATING" in names:
+                    att["RATING"] = rating(a)
+                if "VOLTS" in names:
+                    att["VOLTS"] = volts(a)
+                if "VECTOR" in names:
+                    att["VECTOR"] = a.get("vector_group", "")
+                if "LABEL" in names:
+                    att["LABEL"] = m.kind(n).replace("_", " ").upper()[:12]
+                c.insert(L.block(n), (x, cy), "E-EQUIP", attribs=att)
+                ports = {k: (x + px, cy + py) for k, (px, py) in b.ports.items()}
+                ports.setdefault("top", (x, cy + h / 2))
+                ports.setdefault("bottom", (x, cy - h / 2))
+                if "top2" not in ports:
+                    ports["top2"] = (ports["top"][0] + 4, ports["top"][1])
+                if not L.slots[n]:
+                    lines = [] if "TAG" in names else [m.tag(n)]
+                    lines += [] if "RATING" in names else L.label_lines(n)
+                    if lines and "TAG" not in names:
+                        _rotated_lines(c, x - (len(lines) * TXT * 1.35) / 2 - 0.5,
+                                       cy - h / 2 - 2, lines, "E-TEXT",
+                                       downward=True)
+                elif "TAG" not in names:
+                    tx = x + b.size[0] / 2 + 3
+                    c.text((tx, cy + 2), m.tag(n), TAG, "E-TAG",
+                           align="BOTTOM_LEFT")
+                    for i, s in enumerate(L.label_lines(n)):
+                        c.text((tx, cy - i * LINE_GAP), s, TXT, "E-TEXT",
+                               align="TOP_LEFT")
+                if len(L.slots[n]) > 1:
+                    xs = [L.slot_x[id(f)] for f in L.slots[n]]
+                    yb = ports["bottom"][1] - 5
+                    c.line(ports["bottom"], (x, yb), "E-LV")
+                    c.line((min(xs), yb), (max(xs), yb), "E-LV", width=0.35)
+                    ports["branch"] = yb
+                port_xy[n] = ports
+                info.update(kind=m.kind(n), block=L.block(n))
+            plan.nodes[n] = info
 
     # supply arrows above transformers and RMUs that nothing feeds
     for r in supply_roots:
         x, y = port_xy[r]["top"]
-        c.insert("E-SUPPLY", (x, y + 7), "E-HV")
-        pv = m.attrs(r).get("primary_voltage_v")
-        label = "INCOMING SUPPLY" + (f" {pv / 1000:g} kV" if pv else "")
-        c.text((x + 3, y + 12), label, TXT, "E-TEXT", align="MIDDLE_LEFT")
+        with c.owner(asset=r):
+            c.insert("E-SUPPLY", (x, y + 7), "E-HV")
+            pv = m.attrs(r).get("primary_voltage_v")
+            label = "INCOMING SUPPLY" + (f" {pv / 1000:g} kV" if pv else "")
+            c.text((x + 3, y + 12), label, TXT, "E-TEXT", align="MIDDLE_LEFT")
 
     # ---- feeds
     sec_count = defaultdict(int)
@@ -539,13 +551,16 @@ def layout(m: Model, blocks, feeds: Optional[List[Feed]] = None,
             y = port_xy[f.src]["branch"]
         else:
             y = port_xy[f.src]["bottom"][1]
-        for block, tag, rate in devs(f):
+        for (block, tag, rate), (who, cable) in zip(devs(f), owners(f)):
             h = blocks[block].size[1]
             top = y - 3
-            c.line((sx, y), (sx, top), layer)
-            c.insert(block, (sx, top - h / 2), "E-DEVICE",
-                     attribs=_dev_attribs(block, tag, rate, blocks))
+            with c.owner(conn=cable):
+                c.line((sx, y), (sx, top), layer)
+            with c.owner(**who):
+                c.insert(block, (sx, top - h / 2), "E-DEVICE",
+                         attribs=_dev_attribs(block, tag, rate, blocks))
             y = top - h
+        last = f.cables[-1]["id"]
         # where it lands
         dst = f.dst
         if L.is_board(dst):
@@ -563,24 +578,29 @@ def layout(m: Model, blocks, feeds: Optional[List[Feed]] = None,
             ex, ey = port_xy[dst][key]
             inc = None
         spec = cable_spec(f.cables[-1])
-        if f.kind == "primary" and abs(ex - sx) < 0.01:
-            c.line((sx, y), (sx, ey), layer)
-            _rotated_lines(c, sx + 1.4, ey + 3, spec, "E-CABLE-TEXT")
-        else:
-            lane_y = ey + 6 + 4 * f.lane
-            c.polyline([(sx, y), (sx, lane_y), (ex, lane_y), (ex, ey)], layer)
-            _rotated_lines(c, sx + 1.4, lane_y + 3, spec, "E-CABLE-TEXT")
+        with c.owner(conn=last):
+            if f.kind == "primary" and abs(ex - sx) < 0.01:
+                c.line((sx, y), (sx, ey), layer)
+                _rotated_lines(c, sx + 1.4, ey + 3, spec, "E-CABLE-TEXT")
+            else:
+                lane_y = ey + 6 + 4 * f.lane
+                c.polyline([(sx, y), (sx, lane_y), (ex, lane_y), (ex, ey)],
+                           layer)
+                _rotated_lines(c, sx + 1.4, lane_y + 3, spec, "E-CABLE-TEXT")
         if L.is_board(dst):
             yb = port_xy[dst]["bus"][2]
             yy = ey
             if inc:
                 block, tag, rate = inc
                 h = blocks[block].size[1]
-                c.line((ex, yy), (ex, yy - 3), layer)
-                c.insert(block, (ex, yy - 3 - h / 2), "E-DEVICE",
-                         attribs=_dev_attribs(block, tag, rate, blocks))
+                with c.owner(conn=last):
+                    c.line((ex, yy), (ex, yy - 3), layer)
+                with c.owner(port=f.dst_port, board=dst):
+                    c.insert(block, (ex, yy - 3 - h / 2), "E-DEVICE",
+                             attribs=_dev_attribs(block, tag, rate, blocks))
                 yy = yy - 3 - h
-            c.line((ex, yy), (ex, yb), layer)
+            with c.owner(conn=last):
+                c.line((ex, yy), (ex, yb), layer)
 
     # ---- ties: between busbars side by side, else routed like a feed
     for f in feeds:
@@ -597,24 +617,34 @@ def layout(m: Model, blocks, feeds: Optional[List[Feed]] = None,
             p, q = (ax0, ay), (bx1, by)
         ds = [_device_for_port(m, f.src_port)] + \
              [_inline_device(m, d) for d in f.devices]
+        who = [{"port": f.src_port, "board": a}] + \
+              [{"asset": d} for d in f.devices]
+        who = [w for w, d in zip(who, ds) if d]
         ds = [d for d in ds if d]
+        first, last = f.cables[0]["id"], f.cables[-1]["id"]
         y = max(ay, by) + 0.0
         mid = (p[0] + q[0]) / 2
         if abs(ay - by) < 0.01 and ds:
             total = sum(blocks[d[0]].size[1] + 2 for d in ds)
             x = mid - total / 2
-            c.line(p, (x, y), "E-LV", width=1.0)
-            for block, tag, rate in ds:
+            with c.owner(conn=first):
+                c.line(p, (x, y), "E-LV", width=1.0)
+            for (block, tag, rate), w in zip(ds, who):
                 h = blocks[block].size[1]
-                c.insert(block, (x + h / 2 + 1, y), "E-DEVICE", rotation=90,
-                         attribs=_dev_attribs(block, tag, rate, blocks))
+                with c.owner(**w):
+                    c.insert(block, (x + h / 2 + 1, y), "E-DEVICE",
+                             rotation=90,
+                             attribs=_dev_attribs(block, tag, rate, blocks))
                 x += h + 2
-            c.line((x, y), q, "E-LV", width=1.0)
+            with c.owner(conn=last):
+                c.line((x, y), q, "E-LV", width=1.0)
         else:
             top = max(ay, by) + 10
-            c.polyline([p, (p[0], top), (q[0], top), q], "E-LV")
-        c.text((mid, y - 9), "BUS TIE " + f.cables[0]["id"], TXT, "E-TEXT",
-               align="TOP_CENTER")
+            with c.owner(conn=first):
+                c.polyline([p, (p[0], top), (q[0], top), q], "E-LV")
+        with c.owner(conn=first):
+            c.text((mid, y - 9), "BUS TIE " + f.cables[0]["id"], TXT,
+                   "E-TEXT", align="TOP_CENTER")
 
     return c, plan
 
@@ -627,7 +657,18 @@ def _offsheet(kind, prefix, node, port, sheet):
     tag = f"{prefix} {node} {port}"
     return {"id": f"{prefix}-{node}-{port}", "kind": kind,
             "domain": "electrical", "container": "SITE", "name": tag,
-            "attributes": {"tag": tag, "note": f"SHEET {sheet}"}}
+            "attributes": {"tag": tag, "note": f"SHEET {sheet}",
+                           "ref": node, "ref_sheet": sheet}}
+
+
+def _who(m: Model, n: str) -> dict:
+    """The owner a node's primitives are tagged with, for the SVG. An
+    off-sheet connector is not in the model: it names the node it stands
+    for and that node's sheet."""
+    if m.kind(n) in ("offsheet", "offsheet_to"):
+        a = m.attrs(n)
+        return {"offsheet": n, "ref": a.get("ref"), "sheet": a.get("ref_sheet")}
+    return {"asset": n}
 
 
 def split(m: Model, blocks, first_sheet: int = 1, min_feeders: int = 3,
@@ -881,116 +922,117 @@ def layout_placed(m: Model, blocks, only=None):
 
     c = Canvas()
     for a in ids:
-        sch = m.schematic(a)
-        x, y = P(sch["at"])
-        w, h = sch.get("size", (10, 10))
-        w, h = w * k, h * k
-        kind = m.kind(a)
-        at = m.attrs(a)
-        plan.nodes[a] = {"x": x, "y": y, "kind": kind}
-        if kind in SLD_BOARDS:
-            bus = at.get("bus")
-            (bx0, by), (bx1, _) = (P(bus[0]), P(bus[1])) if bus else \
-                ((x - w / 2, y), (x + w / 2, y))
-            c.polyline([(bx0, by), (bx1, by)], "E-BUSBAR",
-                       width=0.6 if kind == "switchboard" else 0.45)
-            if kind == "switchboard":
-                c.text((bx1, by + 1.2), m.name(a).upper(), 1.8, "E-TAG",
-                       align="BOTTOM_RIGHT")
-                r = ", ".join(x for x in (
-                    f"{at['current_a']}A" if at.get("current_a") else "",
-                    f"{at['voltage_v']}V" if at.get("voltage_v") else "",
-                    at.get("earthing", ""),
-                    f"{at['fault_ka']}kA" if at.get("fault_ka") else "") if x)
-                c.text((bx1, by + 3.4), r, PLACED_TEXT, "E-TEXT",
-                       align="BOTTOM_RIGHT")
-            else:
-                rating = f"  {at['current_a']}A" if at.get("current_a") else ""
-                c.text((bx1 + 1.0, by), m.tag(a) + rating, PLACED_TEXT * 0.9,
-                       "E-TEXT", align="MIDDLE_LEFT")
-            continue
-        if kind in ("breaker", "acb_breaker", "mccb_breaker", "mcb_breaker"):
-            block = "E-ACB" if kind == "acb_breaker" else "E-CB"
-            bh = blocks[block].size[1]
-            c.insert(block, (x, y), "E-DEVICE", scale=h / bh)
-            lines = [at.get("designation", m.tag(a))]
-            if at.get("frame_a"):
-                lines.append(f"{at['frame_a']}AF")
-            if at.get("trip_a"):
-                lines.append(f"{at['trip_a']}AT")
-            for i, s in enumerate(lines):
-                c.text((x + 1.0, y + h / 2 - i * PLACED_TEXT * 1.3), s,
-                       PLACED_TEXT if i else PLACED_TEXT * 1.05,
-                       "E-TAG" if i == 0 else "E-TEXT", align="TOP_LEFT")
-            continue
-        if kind == "ups" and w > 20 and h > 20:
-            # the UPS enclosure as drawn, with the symbol in it: its input,
-            # bypass and output cables end on the enclosure
-            c.rect((x - w / 2, y - h / 2), (x + w / 2, y + h / 2), "E-EQUIP")
-            bw, bh = blocks["E-UPS"].size
-            sc = min(w / bw, h / bh) * 0.45
-            c.insert("E-UPS", (x, y), "E-EQUIP", scale=sc)
-            c.text((x + w / 2 - 1.0, y + h / 2 - 1.0), m.tag(a), 1.5, "E-TAG",
-                   align="TOP_RIGHT")
-            c.text((x + w / 2 - 1.0, y + h / 2 - 3.2),
-                   f"{at.get('model', '')} {at.get('power_kw', 0):g} kW".strip(),
-                   PLACED_TEXT, "E-TEXT", align="TOP_RIGHT")
-            continue
-        block = {"transformer": "E-TX", "generator": "E-GEN", "ups": "E-UPS",
-                 "utility_supply": "E-SUPPLY"}.get(kind)
-        if block:
-            bw, bh = blocks[block].size
-            sc = min(w / bw, h / bh)
-            c.insert(block, (x, y), "E-EQUIP", scale=sc)
-            notes = [m.tag(a)]
-            if kind == "transformer":
-                notes += [f"{at.get('power_kva', '')} kVA",
-                          f"{at.get('primary_voltage_v', 0) / 1000:g} kV / "
-                          f"{at.get('secondary_voltage_v', '')} V",
-                          f"{at.get('vector_group', '')} "
-                          f"{at.get('impedance_pct', '')}% Z"]
-            elif kind == "generator":
-                notes += [f"{at.get('power_kw', '')} kW / "
-                          f"{at.get('power_kva', '')} kVA"]
-            elif kind == "ups":
-                notes += [f"{at.get('model', '')} {at.get('power_kw', '')} kW"]
-            if kind == "utility_supply" and at.get("voltage_v", 0) > 1000 \
-                    and m.name(a) != m.tag(a):
-                # a named supply: say where it comes from and at what voltage
-                c.text((x + w / 2 + 1.0, y + h / 2), m.name(a).upper(),
-                       PLACED_TEXT, "E-TEXT", align="TOP_LEFT")
-            if kind != "utility_supply":
-                for i, s in enumerate(notes):
-                    c.text((x + w / 2 + 1.5, y + h / 2 - i * 1.8), s,
-                           1.5 if i == 0 else PLACED_TEXT,
+        with c.owner(asset=a):
+            sch = m.schematic(a)
+            x, y = P(sch["at"])
+            w, h = sch.get("size", (10, 10))
+            w, h = w * k, h * k
+            kind = m.kind(a)
+            at = m.attrs(a)
+            plan.nodes[a] = {"x": x, "y": y, "kind": kind}
+            if kind in SLD_BOARDS:
+                bus = at.get("bus")
+                (bx0, by), (bx1, _) = (P(bus[0]), P(bus[1])) if bus else \
+                    ((x - w / 2, y), (x + w / 2, y))
+                c.polyline([(bx0, by), (bx1, by)], "E-BUSBAR",
+                           width=0.6 if kind == "switchboard" else 0.45)
+                if kind == "switchboard":
+                    c.text((bx1, by + 1.2), m.name(a).upper(), 1.8, "E-TAG",
+                           align="BOTTOM_RIGHT")
+                    r = ", ".join(x for x in (
+                        f"{at['current_a']}A" if at.get("current_a") else "",
+                        f"{at['voltage_v']}V" if at.get("voltage_v") else "",
+                        at.get("earthing", ""),
+                        f"{at['fault_ka']}kA" if at.get("fault_ka") else "") if x)
+                    c.text((bx1, by + 3.4), r, PLACED_TEXT, "E-TEXT",
+                           align="BOTTOM_RIGHT")
+                else:
+                    rating = f"  {at['current_a']}A" if at.get("current_a") else ""
+                    c.text((bx1 + 1.0, by), m.tag(a) + rating, PLACED_TEXT * 0.9,
+                           "E-TEXT", align="MIDDLE_LEFT")
+                continue
+            if kind in ("breaker", "acb_breaker", "mccb_breaker", "mcb_breaker"):
+                block = "E-ACB" if kind == "acb_breaker" else "E-CB"
+                bh = blocks[block].size[1]
+                c.insert(block, (x, y), "E-DEVICE", scale=h / bh)
+                lines = [at.get("designation", m.tag(a))]
+                if at.get("frame_a"):
+                    lines.append(f"{at['frame_a']}AF")
+                if at.get("trip_a"):
+                    lines.append(f"{at['trip_a']}AT")
+                for i, s in enumerate(lines):
+                    c.text((x + 1.0, y + h / 2 - i * PLACED_TEXT * 1.3), s,
+                           PLACED_TEXT if i else PLACED_TEXT * 1.05,
                            "E-TAG" if i == 0 else "E-TEXT", align="TOP_LEFT")
-            continue
-        if a in group_box:
-            bx0, by0, bx1, by1 = group_box[a]
-            c.rect((bx0, by0), (bx1, by1), "E-EQUIP")
-            name = m.name(a).split(":")[0].upper()
-            c.text(((bx0 + bx1) / 2, (by0 + by1) / 2 + 0.9), name, 1.4,
-                   "E-TAG", align="MIDDLE_CENTER")
-            detail = m.name(a).split(":", 1)[1].strip() if ":" in m.name(a) else ""
-            if at.get("power_kw"):
-                detail += f" = {at['power_kw']:g} kW"
-            c.text(((bx0 + bx1) / 2, (by0 + by1) / 2 - 1.0), detail,
-                   PLACED_TEXT * 0.85, "E-TEXT", align="MIDDLE_CENTER")
-            continue
-        # loads: an outline, labelled
-        if w > 1 and h > 1 and a in outline:
-            if outline[a][0] == "circle":
-                c.circle((x, y), min(w, h) / 2, "E-EQUIP")
-            else:
+                continue
+            if kind == "ups" and w > 20 and h > 20:
+                # the UPS enclosure as drawn, with the symbol in it: its input,
+                # bypass and output cables end on the enclosure
                 c.rect((x - w / 2, y - h / 2), (x + w / 2, y + h / 2), "E-EQUIP")
-            label = m.tag(a) if kind != "load" else m.name(a).upper()
-            size = min(1.4, max(0.7, w / max(len(label), 1) * 1.4))
-            c.text((x, y), label, size, "E-TAG", align="MIDDLE_CENTER")
-        else:
-            # a single load: an arrow, its name reading down the sheet
-            c.insert("E-LOAD", (x, y), "E-EQUIP", scale=0.5)
-            c.text((x, y - 2.0), m.name(a).upper()[:40], PLACED_TEXT,
-                   "E-TEXT", align="MIDDLE_LEFT", rotation=270)
+                bw, bh = blocks["E-UPS"].size
+                sc = min(w / bw, h / bh) * 0.45
+                c.insert("E-UPS", (x, y), "E-EQUIP", scale=sc)
+                c.text((x + w / 2 - 1.0, y + h / 2 - 1.0), m.tag(a), 1.5, "E-TAG",
+                       align="TOP_RIGHT")
+                c.text((x + w / 2 - 1.0, y + h / 2 - 3.2),
+                       f"{at.get('model', '')} {at.get('power_kw', 0):g} kW".strip(),
+                       PLACED_TEXT, "E-TEXT", align="TOP_RIGHT")
+                continue
+            block = {"transformer": "E-TX", "generator": "E-GEN", "ups": "E-UPS",
+                     "utility_supply": "E-SUPPLY"}.get(kind)
+            if block:
+                bw, bh = blocks[block].size
+                sc = min(w / bw, h / bh)
+                c.insert(block, (x, y), "E-EQUIP", scale=sc)
+                notes = [m.tag(a)]
+                if kind == "transformer":
+                    notes += [f"{at.get('power_kva', '')} kVA",
+                              f"{at.get('primary_voltage_v', 0) / 1000:g} kV / "
+                              f"{at.get('secondary_voltage_v', '')} V",
+                              f"{at.get('vector_group', '')} "
+                              f"{at.get('impedance_pct', '')}% Z"]
+                elif kind == "generator":
+                    notes += [f"{at.get('power_kw', '')} kW / "
+                              f"{at.get('power_kva', '')} kVA"]
+                elif kind == "ups":
+                    notes += [f"{at.get('model', '')} {at.get('power_kw', '')} kW"]
+                if kind == "utility_supply" and at.get("voltage_v", 0) > 1000 \
+                        and m.name(a) != m.tag(a):
+                    # a named supply: say where it comes from and at what voltage
+                    c.text((x + w / 2 + 1.0, y + h / 2), m.name(a).upper(),
+                           PLACED_TEXT, "E-TEXT", align="TOP_LEFT")
+                if kind != "utility_supply":
+                    for i, s in enumerate(notes):
+                        c.text((x + w / 2 + 1.5, y + h / 2 - i * 1.8), s,
+                               1.5 if i == 0 else PLACED_TEXT,
+                               "E-TAG" if i == 0 else "E-TEXT", align="TOP_LEFT")
+                continue
+            if a in group_box:
+                bx0, by0, bx1, by1 = group_box[a]
+                c.rect((bx0, by0), (bx1, by1), "E-EQUIP")
+                name = m.name(a).split(":")[0].upper()
+                c.text(((bx0 + bx1) / 2, (by0 + by1) / 2 + 0.9), name, 1.4,
+                       "E-TAG", align="MIDDLE_CENTER")
+                detail = m.name(a).split(":", 1)[1].strip() if ":" in m.name(a) else ""
+                if at.get("power_kw"):
+                    detail += f" = {at['power_kw']:g} kW"
+                c.text(((bx0 + bx1) / 2, (by0 + by1) / 2 - 1.0), detail,
+                       PLACED_TEXT * 0.85, "E-TEXT", align="MIDDLE_CENTER")
+                continue
+            # loads: an outline, labelled
+            if w > 1 and h > 1 and a in outline:
+                if outline[a][0] == "circle":
+                    c.circle((x, y), min(w, h) / 2, "E-EQUIP")
+                else:
+                    c.rect((x - w / 2, y - h / 2), (x + w / 2, y + h / 2), "E-EQUIP")
+                label = m.tag(a) if kind != "load" else m.name(a).upper()
+                size = min(1.4, max(0.7, w / max(len(label), 1) * 1.4))
+                c.text((x, y), label, size, "E-TAG", align="MIDDLE_CENTER")
+            else:
+                # a single load: an arrow, its name reading down the sheet
+                c.insert("E-LOAD", (x, y), "E-EQUIP", scale=0.5)
+                c.text((x, y - 2.0), m.name(a).upper()[:40], PLACED_TEXT,
+                       "E-TEXT", align="MIDDLE_LEFT", rotation=270)
 
     # each board in a dashed enclosure around its busbar and devices
     for a in ids:
@@ -1007,7 +1049,8 @@ def layout_placed(m: Model, blocks, only=None):
                 bx0, bx1 = min(bx0, dx - 1.0), max(bx1, dx + 6.0)
                 low = min(low, dy - dh / 2 - 1.0, dy + dh / 2 - 4.6)
                 high = max(high, dy + dh / 2 + 1.0)
-        c.rect((bx0 - 2.0, low - 1.0), (bx1 + 2.0, high + 1.0), "E-ENCL")
+        with c.owner(asset=a):
+            c.rect((bx0 - 2.0, low - 1.0), (bx1 + 2.0, high + 1.0), "E-ENCL")
     # interlocked incomers (an ATS pair): a dashed link between them
     for a in ids:
         other = m.attrs(a).get("interlocked_with")
@@ -1045,72 +1088,73 @@ def layout_placed(m: Model, blocks, only=None):
         path = m.path(conn)
         if not path or len(path) < 2:
             continue
-        hv = (conn.get("attributes") or {}).get("voltage_class") == "HV"
-        if here_a and here_b and b in group_box:
-            # tap-off drop from the busway into the rack group box
-            bx0, by0, bx1, by1 = group_box[b]
-            bus = m.attrs(a).get("bus")
-            n = len(feeds_in[b])
-            i = [m.asset_of(f["from"]) for f in feeds_in[b]].index(a)
-            xi = bx0 + (bx1 - bx0) * (0.3 + 0.4 * i / max(n - 1, 1))
-            c.line((xi, P(bus[0])[1]), (xi, by1), "E-LV")
-            c.circle((xi, P(bus[0])[1]), 0.35, "E-LV")
-        elif here_a and here_b:
-            c.polyline(to_outline([P(p) for p in path], b),
-                       "E-HV" if hv else "E-LV")
-        elif here_a:
-            # a feed to another sheet: drawn to where the drawing stops it,
-            # with an arrow and where it goes
-            pts = [P(p) for p in path]
-            c.polyline(pts, "E-HV" if hv else "E-LV")
-            c.insert("E-LOAD", pts[-1], "E-EQUIP", scale=0.35)
-            c.text((pts[-1][0] + 0.6, pts[-1][1] - 2.2), f"TO {m.tag(b)}",
-                   PLACED_TEXT * 0.9, "E-TEXT", align="TOP_LEFT", rotation=90)
-        else:
-            # fed from another sheet: an incoming stub on the equipment,
-            # first feed from the left, the next from the right
-            o = outline.get(b)
-            if not o:
-                continue
-            n = side.get(b, 0)
-            side[b] = n + 1
-            if o[0] == "circle":
-                (cx, cy), r = o[1], o[2]
-                lx, hx = cx - r, cx + r
+        with c.owner(conn=conn["id"]):
+            hv = (conn.get("attributes") or {}).get("voltage_class") == "HV"
+            if here_a and here_b and b in group_box:
+                # tap-off drop from the busway into the rack group box
+                bx0, by0, bx1, by1 = group_box[b]
+                bus = m.attrs(a).get("bus")
+                n = len(feeds_in[b])
+                i = [m.asset_of(f["from"]) for f in feeds_in[b]].index(a)
+                xi = bx0 + (bx1 - bx0) * (0.3 + 0.4 * i / max(n - 1, 1))
+                c.line((xi, P(bus[0])[1]), (xi, by1), "E-LV")
+                c.circle((xi, P(bus[0])[1]), 0.35, "E-LV")
+            elif here_a and here_b:
+                c.polyline(to_outline([P(p) for p in path], b),
+                           "E-HV" if hv else "E-LV")
+            elif here_a:
+                # a feed to another sheet: drawn to where the drawing stops it,
+                # with an arrow and where it goes
+                pts = [P(p) for p in path]
+                c.polyline(pts, "E-HV" if hv else "E-LV")
+                c.insert("E-LOAD", pts[-1], "E-EQUIP", scale=0.35)
+                c.text((pts[-1][0] + 0.6, pts[-1][1] - 2.2), f"TO {m.tag(b)}",
+                       PLACED_TEXT * 0.9, "E-TEXT", align="TOP_LEFT", rotation=90)
             else:
-                (lx, cy0), (hx, cy1) = o[1], o[2]
-                cx, cy = (lx + hx) / 2, (cy0 + cy1) / 2
-            sgn = -1 if n % 2 == 0 else 1
-            board = m.assets[a].get("container")
-            src = f"FROM {m.name(board).upper()}" if board in m.assets else "FROM"
-            cb = f"CB {m.attrs(a).get('designation', m.tag(a))}"
-            if m.kind(b) == "transformer" and o[0] == "circle":
-                # a transformer's primary comes in from above, where a
-                # supply would be drawn, the text reading up the sheet
-                (cx, cy), r = o[1], o[2]
-                top = cy + r
-                c.line((cx, top), (cx, top + 6.0), "E-HV" if hv else "E-LV")
-                c.insert("E-SUPPLY", (cx, top + 6.0 + 3.5), "E-EQUIP", scale=0.5)
-                c.text((cx - 1.0, top + 1.0), f"{src} {cb}", PLACED_TEXT * 0.8,
-                       "E-TEXT", align="BOTTOM_LEFT", rotation=90)
-                continue
-            if crowded(b):
-                # neighbours either side: come in from below, the text
-                # reading down the sheet
-                r = (hx - lx) / 2
-                sx = cx + sgn * r * 0.45
-                sy = cy - (r * 0.9 if o[0] == "circle" else (cy - o[1][1]))
-                c.line((sx, sy), (sx, sy - 5.0), "E-HV" if hv else "E-LV")
-                c.text((sx, sy - 5.6), f"{src} {cb}", PLACED_TEXT * 0.8,
-                       "E-TEXT", align="MIDDLE_LEFT", rotation=270)
-                continue
-            edge = lx if sgn < 0 else hx
-            end = edge + sgn * 6.0
-            c.line((end, cy), (edge, cy), "E-HV" if hv else "E-LV")
-            c.text((end + sgn * 0.6, cy + 0.6), src,
-                   PLACED_TEXT * 0.85, "E-TEXT",
-                   align="BOTTOM_RIGHT" if sgn < 0 else "BOTTOM_LEFT")
-            c.text((end + sgn * 0.6, cy - 0.6), cb,
-                   PLACED_TEXT * 0.85, "E-TEXT",
-                   align="TOP_RIGHT" if sgn < 0 else "TOP_LEFT")
+                # fed from another sheet: an incoming stub on the equipment,
+                # first feed from the left, the next from the right
+                o = outline.get(b)
+                if not o:
+                    continue
+                n = side.get(b, 0)
+                side[b] = n + 1
+                if o[0] == "circle":
+                    (cx, cy), r = o[1], o[2]
+                    lx, hx = cx - r, cx + r
+                else:
+                    (lx, cy0), (hx, cy1) = o[1], o[2]
+                    cx, cy = (lx + hx) / 2, (cy0 + cy1) / 2
+                sgn = -1 if n % 2 == 0 else 1
+                board = m.assets[a].get("container")
+                src = f"FROM {m.name(board).upper()}" if board in m.assets else "FROM"
+                cb = f"CB {m.attrs(a).get('designation', m.tag(a))}"
+                if m.kind(b) == "transformer" and o[0] == "circle":
+                    # a transformer's primary comes in from above, where a
+                    # supply would be drawn, the text reading up the sheet
+                    (cx, cy), r = o[1], o[2]
+                    top = cy + r
+                    c.line((cx, top), (cx, top + 6.0), "E-HV" if hv else "E-LV")
+                    c.insert("E-SUPPLY", (cx, top + 6.0 + 3.5), "E-EQUIP", scale=0.5)
+                    c.text((cx - 1.0, top + 1.0), f"{src} {cb}", PLACED_TEXT * 0.8,
+                           "E-TEXT", align="BOTTOM_LEFT", rotation=90)
+                    continue
+                if crowded(b):
+                    # neighbours either side: come in from below, the text
+                    # reading down the sheet
+                    r = (hx - lx) / 2
+                    sx = cx + sgn * r * 0.45
+                    sy = cy - (r * 0.9 if o[0] == "circle" else (cy - o[1][1]))
+                    c.line((sx, sy), (sx, sy - 5.0), "E-HV" if hv else "E-LV")
+                    c.text((sx, sy - 5.6), f"{src} {cb}", PLACED_TEXT * 0.8,
+                           "E-TEXT", align="MIDDLE_LEFT", rotation=270)
+                    continue
+                edge = lx if sgn < 0 else hx
+                end = edge + sgn * 6.0
+                c.line((end, cy), (edge, cy), "E-HV" if hv else "E-LV")
+                c.text((end + sgn * 0.6, cy + 0.6), src,
+                       PLACED_TEXT * 0.85, "E-TEXT",
+                       align="BOTTOM_RIGHT" if sgn < 0 else "BOTTOM_LEFT")
+                c.text((end + sgn * 0.6, cy - 0.6), cb,
+                       PLACED_TEXT * 0.85, "E-TEXT",
+                       align="TOP_RIGHT" if sgn < 0 else "TOP_LEFT")
     return c, plan
