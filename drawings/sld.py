@@ -800,9 +800,16 @@ def placed_parts(m: Model, blocks, gap=300.0):
     for g in groups:
         c, plan = layout_placed(m, blocks, set(g))
         # name the part after its boards
+        # a model may name its sheets (schematic.sheet); otherwise
+        # name the part after its boards
+        named = [m.schematic(a).get("sheet") for a in g]
+        named = [t for t in named if t]
         boards = sorted(m.name(a) for a in g if m.kind(a) == "switchboard")
-        title = "IT ROOM" if any("IT " in b.upper() for b in boards) else \
-            "MECHANICAL" if boards else ""
+        if named:
+            title = max(set(named), key=named.count)
+        else:
+            title = "IT ROOM" if any("IT " in b.upper() for b in boards) else \
+                "MECHANICAL" if boards else ""
         out.append((title, c, plan))
     return out
 
@@ -947,6 +954,11 @@ def layout_placed(m: Model, blocks, only=None):
                           f"{at.get('power_kva', '')} kVA"]
             elif kind == "ups":
                 notes += [f"{at.get('model', '')} {at.get('power_kw', '')} kW"]
+            if kind == "utility_supply" and at.get("voltage_v", 0) > 1000 \
+                    and m.name(a) != m.tag(a):
+                # a named supply: say where it comes from and at what voltage
+                c.text((x + w / 2 + 1.0, y + h / 2), m.name(a).upper(),
+                       PLACED_TEXT, "E-TEXT", align="TOP_LEFT")
             if kind != "utility_supply":
                 for i, s in enumerate(notes):
                     c.text((x + w / 2 + 1.5, y + h / 2 - i * 1.8), s,
@@ -1050,7 +1062,7 @@ def layout_placed(m: Model, blocks, only=None):
             # a feed to another sheet: drawn to where the drawing stops it,
             # with an arrow and where it goes
             pts = [P(p) for p in path]
-            c.polyline(pts, "E-LV")
+            c.polyline(pts, "E-HV" if hv else "E-LV")
             c.insert("E-LOAD", pts[-1], "E-EQUIP", scale=0.35)
             c.text((pts[-1][0] + 0.6, pts[-1][1] - 2.2), f"TO {m.tag(b)}",
                    PLACED_TEXT * 0.9, "E-TEXT", align="TOP_LEFT", rotation=90)
@@ -1072,19 +1084,29 @@ def layout_placed(m: Model, blocks, only=None):
             board = m.assets[a].get("container")
             src = f"FROM {m.name(board).upper()}" if board in m.assets else "FROM"
             cb = f"CB {m.attrs(a).get('designation', m.tag(a))}"
+            if m.kind(b) == "transformer" and o[0] == "circle":
+                # a transformer's primary comes in from above, where a
+                # supply would be drawn, the text reading up the sheet
+                (cx, cy), r = o[1], o[2]
+                top = cy + r
+                c.line((cx, top), (cx, top + 6.0), "E-HV" if hv else "E-LV")
+                c.insert("E-SUPPLY", (cx, top + 6.0 + 3.5), "E-EQUIP", scale=0.5)
+                c.text((cx - 1.0, top + 1.0), f"{src} {cb}", PLACED_TEXT * 0.8,
+                       "E-TEXT", align="BOTTOM_LEFT", rotation=90)
+                continue
             if crowded(b):
                 # neighbours either side: come in from below, the text
                 # reading down the sheet
                 r = (hx - lx) / 2
                 sx = cx + sgn * r * 0.45
                 sy = cy - (r * 0.9 if o[0] == "circle" else (cy - o[1][1]))
-                c.line((sx, sy), (sx, sy - 5.0), "E-LV")
+                c.line((sx, sy), (sx, sy - 5.0), "E-HV" if hv else "E-LV")
                 c.text((sx, sy - 5.6), f"{src} {cb}", PLACED_TEXT * 0.8,
                        "E-TEXT", align="MIDDLE_LEFT", rotation=270)
                 continue
             edge = lx if sgn < 0 else hx
             end = edge + sgn * 6.0
-            c.line((end, cy), (edge, cy), "E-LV")
+            c.line((end, cy), (edge, cy), "E-HV" if hv else "E-LV")
             c.text((end + sgn * 0.6, cy + 0.6), src,
                    PLACED_TEXT * 0.85, "E-TEXT",
                    align="BOTTOM_RIGHT" if sgn < 0 else "BOTTOM_LEFT")

@@ -57,3 +57,30 @@ as a crossing, not a tee.
 
 Tests are in `tests/test_rd110_importer.py`. The full-read tests run when
 `RD110_SLD_DXF` names the DXF, and skip otherwise.
+
+## Expanded to 40 MW
+
+`examples/tools/make_rd110_40mw.py` builds a 40 MW site from four copies of
+the Paris model: `examples/models/rd110_40mw.yaml`, 1,193 assets and 1,480
+cables.
+
+- **Blocks:** each block keeps every RD110 asset, cable and position, prefixed
+  `B1-` to `B4-` and shifted right so each block draws on its own sheets.
+- **Supplies:** each block's six 10 kV supply stubs are replaced by 11 kV feeders
+  from a site switchboard, and the transformer primaries are 11 kV.
+- **Intake (an assumption, attribute `basis`):** two 110 kV supplies, two
+  110/11 kV 60 MVA transformers, and an 11 kV board in sections A and B with a
+  normally open bus coupler. Section A feeds each block's TX-A, TX-C and
+  MECH-TX-A, and section B feeds TX-B, TX-D and MECH-TX-B, so RD110's A/B split
+  reaches the grid transformers.
+
+```bash
+python3 examples/tools/make_rd110_40mw.py
+python3 -m drawings examples/models/rd110_40mw.yaml --sld --out examples/outputs/drawings/rd110_40mw
+```
+
+That draws nine sheets. Sheet 1 is the intake and 11 kV board (A1). Then each
+block gets an IT room sheet (A0) and a mechanical sheet (A2). A transformer fed
+from the intake sheet shows "FROM 11 KV MV SWITCHBOARD A CB FA02" above its
+primary. Each feeder on sheet 1 ends in "TO B1-TX-A". Tests are in
+`tests/test_rd110_40mw.py`.

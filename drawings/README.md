@@ -125,6 +125,10 @@ Valve types drawn: `isolation`, `gate`, `globe`, `ball`, `butterfly`,
 `check`, `control`, `control_3way`, `balancing`. Service layers are
 coloured for CHWS/CHWR, HTWS/HTWR, TCSS/TCSR, CWS/CWR, HHWS/HHWR.
 
+Clusters of placed assets more than 300 units apart in x go on separate
+sheets. A sheet takes its title from the assets' `schematic.sheet` when they
+have one; otherwise it is "IT ROOM" or "MECHANICAL", after its boards.
+
 ### Read back from an existing drawing
 
 `importers/rd110` reads Schneider Electric's public RD110 one-line DXF into
