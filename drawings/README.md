@@ -125,6 +125,10 @@ Valve types drawn: `isolation`, `gate`, `globe`, `ball`, `butterfly`,
 `check`, `control`, `control_3way`, `balancing`. Service layers are
 coloured for CHWS/CHWR, HTWS/HTWR, TCSS/TCSR, CWS/CWR, HHWS/HHWR.
 
+Clusters of placed assets more than 300 units apart in x go on separate
+sheets. A sheet takes its title from the assets' `schematic.sheet` when they
+have one; otherwise it is "IT ROOM" or "MECHANICAL", after its boards.
+
 ### Read back from an existing drawing
 
 `importers/rd110` reads Schneider Electric's public RD110 one-line DXF into
@@ -152,6 +156,51 @@ as "FROM <board> CB <breaker>". See
 - **`--flat`.** Explodes every symbol into plain lines and text. FreeCAD's
   DXF importer drops block attributes and text inside blocks; with `--flat`
   it imports cleanly.
+
+## SVG for live overlays
+
+`--svg` writes each sheet as SVG beside its DXF, PDF and PNG, for a web
+page that shows the drawing and hangs live values on it:
+
+```bash
+python3 -m drawings MODEL --sld --svg --out out/
+```
+
+- **`<stem>.svg`.** The sheet as the PDF prints it: border, title block,
+  legend, symbols, lines and text. Units are sheet millimetres
+  (`viewBox="0 0 W H"`, origin top left, y down), and text is real
+  `<text>`, so it is searchable and stays crisp when zoomed.
+- **Groups.** Everything drawn for one model element is one group:
+  `<g class="asset" data-asset=ID data-kind=KIND>` for an asset (breaker,
+  board, busbar, transformer, UPS, generator, load, CDU, pump, chiller,
+  valve) and `<g class="conn" data-conn=ID data-from=ASSET data-to=ASSET>`
+  for a cable or pipe. A protective device drawn from a board's port, not
+  from an asset, is `<g class="port" data-port=INTERFACE data-board=ASSET>`;
+  an off-sheet connector is `<g class="offsheet" data-ref=ASSET
+  data-sheet=N>`. The border, title block, revisions, notes and legend
+  are `class="sheet-border"` and so on, with no model ids.
+- **Label anchors.** Each tagged group has `data-anchor="x,y"` (sheet mm)
+  and `data-label`, saying where a two-line value label (about 8 x 3.6 mm)
+  fits without covering the symbol or any text or symbol near it.
+  `right`: the label's left edge at the anchor, centred vertically
+  (breakers); `left`: its right edge; `below`: its top centre (equipment);
+  `above`: its bottom left (boards); `mid`: centred, at the middle of a
+  cable or pipe run. On a crowded row the first choice is kept even if
+  nothing is clear.
+- **`<stem>_svg_index.json`.** The sheet's number, title, drawing number
+  and viewBox, then each asset, connection and port with its id, kind,
+  name, ratings from the model (`rating_a`, `trip_a`, `current_a`,
+  `power_kw`, `power_kva`, `voltage_v`, `secondary_voltage_v`, `dn_mm`,
+  `design_flow_ls`) and anchor.
+- **`<model>_svg_map.json`.** The site map: every sheet, and for each
+  asset, connection and port the SVGs it is drawn on, so a viewer (or a
+  3D view) can jump from a component to its sheet. An SLD run and a P&ID
+  run into the same folder add to one map.
+
+Tees and other junctions are drawn as nothing but the pipes meeting, so
+they have no group. The dashed ATS link between interlocked incomers
+belongs to neither breaker and is left untagged. The tags live on the
+canvas primitives (`Canvas.owner`); the DXF ignores them and is unchanged.
 
 ## Limits
 

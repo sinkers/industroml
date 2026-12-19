@@ -1,0 +1,2 @@
+# Blocks 2-4 repeat block 1; rebuild with: python3 -m drawings examples/models/rd110_40mw.yaml --sld --out examples/outputs/drawings/rd110_40mw
+rd110_40mw_sld_0[4-9].*

@@ -243,15 +243,22 @@ def compose(diagram: Canvas, blocks: Dict[str, Block], info: Dict,
     dx = x0 + ((x1 - x0) - dw) / 2 - bx0 * k
     dy = y0 + ((y1 - y0) - dh) / 2 - by0 * k
     out = Canvas()
-    border(out, size, zones)
+    # sheet furniture is tagged by part, so the SVG can group it apart
+    # from the model's elements; the DXF ignores the tags
+    with out.owner(sheet="border"):
+        border(out, size, zones)
     fx1, fy0 = w - MARGIN, MARGIN
     info = dict(info)
     info.setdefault("size", name)
     info["scale"] = "NTS" if k == 1 else f"NTS ({k:.2f})"
-    title_block(out, fx1, fy0, info)
-    revisions(out, fx1 - TITLE_W, fy0, info.get("revisions") or [])
-    notes(out, LEFT, fx1 - TITLE_W - REV_W, fy0, note_lines)
-    legend(out, w - MARGIN - LEGEND_W, h - MARGIN, MARGIN + STRIP_H + GAP,
-           legend_items, blocks)
+    with out.owner(sheet="title-block"):
+        title_block(out, fx1, fy0, info)
+    with out.owner(sheet="revisions"):
+        revisions(out, fx1 - TITLE_W, fy0, info.get("revisions") or [])
+    with out.owner(sheet="notes"):
+        notes(out, LEFT, fx1 - TITLE_W - REV_W, fy0, note_lines)
+    with out.owner(sheet="legend"):
+        legend(out, w - MARGIN - LEGEND_W, h - MARGIN, MARGIN + STRIP_H + GAP,
+               legend_items, blocks)
     out.extend(diagram.transformed(dx, dy, k))
     return out, {"size": name, "paper_mm": [w, h], "scale": k}
