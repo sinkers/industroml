@@ -1,0 +1,159 @@
+# Positions relative to the parent container: the same two pods.
+meta:
+  format: IndustroML
+  version: '0.3'
+  site_name: Two prefabricated pods (made up)
+  placement_frame: parent
+containers:
+- id: SITE
+  name: Example site (made up)
+  type: site
+- id: POD-A
+  name: Prefabricated pod A
+  type: skid
+  parent: SITE
+  placement:
+    pos_mm:
+    - 10000
+    - 5000
+    - 0
+    rot_deg: 0
+  envelope_mm:
+    w: 6000
+    d: 2400
+    h: 2900
+- id: POD-B
+  name: Prefabricated pod B
+  type: skid
+  parent: SITE
+  placement:
+    pos_mm:
+    - 30000
+    - 12400
+    - 0
+    rot_deg: 180
+  envelope_mm:
+    w: 6000
+    d: 2400
+    h: 2900
+assets:
+- id: POD-A-RACK-1
+  name: POD-A RACK-1
+  domain: data
+  kind: gpu_rack_system
+  container: POD-A
+  placement:
+    pos_mm: &id001
+    - 600
+    - 300
+    - 0
+    rot_deg: 0
+  envelope_mm: &id002
+    w: 600
+    d: 1200
+    h: 2300
+- id: POD-A-RACK-2
+  name: POD-A RACK-2
+  domain: data
+  kind: gpu_rack_system
+  container: POD-A
+  placement:
+    pos_mm: &id003
+    - 1200
+    - 300
+    - 0
+    rot_deg: 0
+  envelope_mm: &id004
+    w: 600
+    d: 1200
+    h: 2300
+- id: POD-A-CDU
+  name: POD-A CDU
+  domain: mechanical
+  kind: cdu
+  container: POD-A
+  placement:
+    pos_mm: &id005
+    - 4800
+    - 300
+    - 0
+    rot_deg: 0
+  envelope_mm: &id006
+    w: 600
+    d: 1200
+    h: 2000
+- id: POD-B-RACK-1
+  name: POD-B RACK-1
+  domain: data
+  kind: gpu_rack_system
+  container: POD-B
+  placement:
+    pos_mm: *id001
+    rot_deg: 0
+  envelope_mm: *id002
+- id: POD-B-RACK-2
+  name: POD-B RACK-2
+  domain: data
+  kind: gpu_rack_system
+  container: POD-B
+  placement:
+    pos_mm: *id003
+    rot_deg: 0
+  envelope_mm: *id004
+- id: POD-B-CDU
+  name: POD-B CDU
+  domain: mechanical
+  kind: cdu
+  container: POD-B
+  placement:
+    pos_mm: *id005
+    rot_deg: 0
+  envelope_mm: *id006
+interfaces:
+- id: POD-A-CDU.sec_supply
+  asset: POD-A-CDU
+  domain: mechanical
+  medium: pipe_quick_disconnect
+  role: out
+  placement:
+    pos_mm:
+    - 0
+    - 300
+    - 500
+    dir:
+    - -1
+    - 0
+    - 0
+- id: POD-A-RACK-1.supply
+  asset: POD-A-RACK-1
+  domain: mechanical
+  medium: pipe_quick_disconnect
+  role: in
+- id: POD-B-CDU.sec_supply
+  asset: POD-B-CDU
+  domain: mechanical
+  medium: pipe_quick_disconnect
+  role: out
+  placement:
+    pos_mm:
+    - 0
+    - 300
+    - 500
+    dir:
+    - -1
+    - 0
+    - 0
+- id: POD-B-RACK-1.supply
+  asset: POD-B-RACK-1
+  domain: mechanical
+  medium: pipe_quick_disconnect
+  role: in
+connections:
+- id: POD-A-P1
+  type: pipe
+  from: POD-A-CDU.sec_supply
+  to: POD-A-RACK-1.supply
+- id: POD-B-P1
+  type: pipe
+  from: POD-B-CDU.sec_supply
+  to: POD-B-RACK-1.supply
