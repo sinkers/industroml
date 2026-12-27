@@ -1,0 +1,82 @@
+# IndustroML 0.3 proposal: a small made-up data hall pod using every 0.3 field.
+# Not a real site.
+meta:
+  format: IndustroML
+  version: "0.3"
+  site_name: Example pod (made up)
+  units: { length: m, voltage: V, current: A, power: kW }
+
+containers:
+  - { id: SITE, name: Example site, type: site }
+  - id: HALL-1
+    name: Data hall 1
+    type: room
+    parent: SITE
+    placement: { pos_mm: [0, 0, 0] }
+    envelope_mm: { w: 22000, d: 7800, h: 4000 }
+  - id: HAC-1
+    name: Hot aisle 1
+    type: containment
+    parent: HALL-1
+    placement: { pos_mm: [7400, 3000, 0] }
+    envelope_mm: { w: 1200, d: 1800, h: 3800 }
+  - id: R-A01
+    name: Rack A01
+    type: rack
+    parent: HALL-1
+    placement: { pos_mm: [7400, 1800, 0], rot_deg: 0 }
+    envelope_mm: { w: 600, d: 1200, h: 2300 }
+  - id: R-B01
+    name: Rack B01
+    type: rack
+    parent: HALL-1
+    placement: { pos_mm: [8000, 6000, 0], rot_deg: 180 }   # origin stays the pre-rotation min corner
+    envelope_mm: { w: 600, d: 1200, h: 2300 }
+
+assets:
+  - { id: MSB-1, name: Main switchboard 1, domain: electrical, kind: switchboard, container: HALL-1,
+      placement: { pos_mm: [500, 500, 0] }, envelope_mm: { w: 4000, d: 800, h: 2200 } }
+  - { id: BUS-1, name: Busway 1, domain: electrical, kind: busway, container: HALL-1,
+      placement: { pos_mm: [7400, 2400, 2600] }, envelope_mm: { w: 1200, d: 150, h: 200 },
+      attributes: { rating_a: 800 } }
+  - { id: TAP-A01, name: Tap-off A01, domain: electrical, kind: busway_tap_off, container: R-A01 }
+  - { id: SYS-A01, name: GPU rack system A01, domain: data, kind: gpu_rack_system, container: R-A01,
+      attributes: { manufacturer: Example, model: Example 72-GPU rack } }
+  - { id: PS-A01-1, name: Power shelf A01-1, domain: electrical, kind: power_shelf, container: R-A01 }
+  - { id: MAN-A01, name: Coolant manifold A01, domain: mechanical, kind: rack_coolant_manifold, container: R-A01 }
+  - { id: CDU-1, name: CDU 1, domain: mechanical, kind: cdu, container: HALL-1,
+      placement: { pos_mm: [14000, 1000, 0] }, envelope_mm: { w: 600, d: 1200, h: 2000 } }
+  - { id: FW-W, name: Fan wall west, domain: mechanical, kind: fan_wall, container: HALL-1,
+      placement: { pos_mm: [1800, 1900, 0] }, envelope_mm: { w: 1600, d: 4000, h: 3900 },
+      attributes: { airflow_m3h: 130000, cooling_kw: 475, modules: 2 } }
+
+interfaces:
+  - { id: MSB-1.out-1, asset: MSB-1, domain: electrical, medium: ac_lv_3ph, role: out,
+      placement: { pos_mm: [1000, 0, 2200] } }
+  - { id: BUS-1.in, asset: BUS-1, domain: electrical, medium: ac_lv_3ph, role: in }
+  - { id: BUS-1.tap-A01, asset: BUS-1, domain: electrical, medium: ac_lv_3ph, role: out }
+  - { id: TAP-A01.in, asset: TAP-A01, domain: electrical, medium: ac_lv_3ph, role: in }
+  - { id: TAP-A01.out, asset: TAP-A01, domain: electrical, medium: ac_lv_3ph, role: out }
+  - { id: PS-A01-1.in, asset: PS-A01-1, domain: electrical, medium: ac_lv_3ph, role: in }
+  - { id: CDU-1.sec_supply, asset: CDU-1, domain: mechanical, medium: pipe_flanged, role: out,
+      placement: { pos_mm: [0, 300, 500], dir: [-1, 0, 0] }, attributes: { dn_mm: 50 } }
+  - { id: MAN-A01.supply, asset: MAN-A01, domain: mechanical, medium: pipe_quick_disconnect, role: in,
+      attributes: { dn_mm: 50 } }
+
+connections:
+  - id: F-BUS-1
+    type: cable
+    from: MSB-1.out-1
+    to: BUS-1.in
+    length: { m: 25, source: estimate, basis: "MSB to busway feed box, typical run" }
+    design_current: { a: 640, source: calculated, basis: "16 racks x 25 kW at 415 V, pf 0.95, plus 10 %" }
+    state: closed
+  - { id: T-A01, type: busway, from: BUS-1.tap-A01, to: TAP-A01.in, length: { m: 0.5, source: measured } }
+  - { id: W-A01-1, type: cable, from: TAP-A01.out, to: PS-A01-1.in, state: standby,
+      length: { m: 3, source: estimate } }
+  - id: P-A01
+    type: pipe
+    from: CDU-1.sec_supply
+    to: MAN-A01.supply
+    length: { m: 9.4, source: routed, basis: "piping route_batch, request sha256 prefix 2a84d6" }
+    attributes: { dn_mm: 50, service: tcs_supply }

@@ -56,10 +56,12 @@ mediums:
   mechanical:
     - pipe_flanged
     - pipe_welded
+    - pipe_quick_disconnect   # 0.3: coolant hoses with quick disconnects
   data:
     - ethernet_rj45
     - ethernet_fiber
     - serial_rs485
+    - copper_dac   # 0.3: direct-attach copper and NVLink copper cable cartridges
   control:
     - di_dry
     - do_relay
@@ -118,6 +120,27 @@ connectors:
       - signal
       - range
       - cores
+      - length_m
+  # 0.3: power not carried by cable. Lengths, design current and state are first-class connection fields.
+  - type: busbar
+    connection_type: busbar
+    label: Busbar inside a board or between board sections
+    color: "#111827"
+    attributes:
+      - rating_a
+  - type: busway
+    connection_type: busway
+    label: Busway (busduct) run
+    color: "#111827"
+    attributes:
+      - rating_a
+      - length_m
+  - type: line
+    connection_type: line
+    label: Overhead or underground line at the grid entry
+    color: "#dc2626"
+    attributes:
+      - voltage_kv
       - length_m
 
 elements:
@@ -845,3 +868,48 @@ elements:
     kind: load
     label: Electrical load, or a group of loads drawn as one
     icon: sld:motor
+  # 0.3: data-centre equipment
+  - domain: data
+    kind: gpu_server
+    label: GPU server
+    icon: net:server
+  - domain: data
+    kind: gpu_rack_system
+    label: Rack-scale GPU system (e.g. an NVL72 rack) treated as one unit
+    icon: net:server
+  - domain: data
+    kind: infiniband_switch
+    label: InfiniBand switch
+    icon: net:switch
+  - domain: data
+    kind: nvlink_switch
+    label: NVLink switch tray
+    icon: net:switch
+  - domain: data
+    kind: storage_node
+    label: Storage node
+    icon: net:server
+  - domain: electrical
+    kind: power_shelf
+    label: Rack power shelf (AC or HVDC in, DC busbar out)
+    icon: sld:switchboard
+  - domain: electrical
+    kind: busway
+    label: Busway (busduct) section
+    icon: sld:switchboard
+  - domain: electrical
+    kind: busway_tap_off
+    label: Busway tap-off unit
+    icon: sld:switchboard
+  - domain: mechanical
+    kind: rack_coolant_manifold
+    label: Rack coolant manifold
+    icon: pid:heat_exchanger
+  - domain: mechanical
+    kind: fan_wall
+    label: Fan wall (fan array with or without a coil)
+    icon: pid:heat_exchanger
+  - domain: mechanical
+    kind: rear_door_heat_exchanger
+    label: Rear-door heat exchanger
+    icon: pid:heat_exchanger

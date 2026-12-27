@@ -81,7 +81,12 @@ ALLOWED_DOMAINS = {
     "pipe":      {"mechanical", "control", "safety"},
     "data_link": {"data", "control", "safety"},
     "io_link":   {"control", "electrical", "mechanical", "safety"},
+    # 0.3: power that isn't carried by cable
+    "busbar":    {"electrical"},
+    "busway":    {"electrical"},
+    "line":      {"electrical"},
 }
+ELECTRICAL_TYPES = {"cable", "busbar", "busway", "line"}   # 0.3: types that may carry design_current and state
 
 CATALOG = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "catalog", "master_catalog.yaml")
@@ -251,6 +256,14 @@ def ref_validate(model: dict,
                     f"Connection {cid} type {ctype} connects {fd} -> {td}; "
                     f"permitted domains are {', '.join(sorted(allowed))}"
                 )
+
+    # 0.3: design current and switching state describe power circuits
+    for cid, c in conns.items():
+        if c.get("type") not in ELECTRICAL_TYPES:
+            for key in ("design_current", "state"):
+                if key in c:
+                    errs.append(f"Connection {cid} is a {c.get('type')}; {key} is for "
+                                f"{', '.join(sorted(ELECTRICAL_TYPES))} connections")
 
     # Mechanical continuity hint: DN or material mismatches on directly-connected flanged pipes
     for cid, c in conns.items():
