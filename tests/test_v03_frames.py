@@ -1,6 +1,7 @@
-"""0.3 proposal, open choice: positions in the site frame, or relative to the parent container?
+"""0.3 proposal: positions are relative to the parent container (decided 28 Dec 2026), not in the site frame.
 
-The same two prefabricated pods (made up) are written both ways in docs/proposals/frames/. Both validate, both
+The same two prefabricated pods (made up) are written both ways in docs/proposals/frames/, to show what the choice
+costs. Both validate, both
 resolve to the same boxes on site, and the tests count what each costs to edit.
 """
 from __future__ import annotations
@@ -32,11 +33,12 @@ def _rot(p, deg):
 
 
 def site_placement(model, item):
-    """An asset's or container's (pos_mm, rot_deg) in the site frame. With meta.placement_frame "parent", walk up
-    the container tree composing placements; a container without one is the identity."""
+    """An asset's or container's (pos_mm, rot_deg) in the site frame: walk up the container tree composing
+    placements; a container without one is the identity. meta.placement_frame "site" marks the comparison file,
+    whose positions are already in the site frame."""
     pl = item.get("placement") or {"pos_mm": [0, 0, 0]}
     pos, rot = list(pl["pos_mm"]), pl.get("rot_deg", 0)
-    if model["meta"].get("placement_frame") != "parent":
+    if model["meta"].get("placement_frame", "parent") == "site":
         return pos, rot
     conts = {c["id"]: c for c in model["containers"]}
     parent = conts.get(item.get("container") or item.get("parent"))

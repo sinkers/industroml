@@ -194,7 +194,7 @@
     "vec3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
     "physicalPlacement": {
       "type": "object",
-      "description": "0.3: where an asset or container physically sits, in the site frame (mm, right-handed, z up). The origin is the min corner of envelope_mm before rotation; rot_deg turns it about +z through that origin, anticlockwise seen from above. Separate from `schematic`, which is where a symbol sits on a drawing.",
+      "description": "0.3: where an asset or container physically sits, relative to its parent container (an asset's container, a container's parent): the parent's placement is applied first, and a container without one counts as the identity, so top-level positions are in the site frame (mm, right-handed, z up). The origin is the min corner of envelope_mm before rotation; rot_deg turns it about +z through that origin, anticlockwise seen from above. Separate from `schematic`, which is where a symbol sits on a drawing.",
       "required": ["pos_mm"],
       "additionalProperties": false,
       "properties": {
