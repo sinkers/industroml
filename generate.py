@@ -19,6 +19,11 @@ Optional flags:
   --domains electrical,mechanical  (optional) filter domains in diagram/exports
   --catalog catalog/master_catalog.yaml  (optional) use catalog to enrich exports (e.g., icon keys)
   --icon-map catalog/icon_map.yaml       (optional) map icon keys to SVG file paths in graph export
+  --ontology-out DIR             (optional) draw the model's ontology, one class/relation diagram per
+                                 domain (.dot, .mmd, and .png when Graphviz is installed)
+
+Given an ontology document (meta.format IndustroML-Ontology) instead of a model, it draws only
+the ontology diagrams, into --ontology-out or the folder of --out.
 """
 from __future__ import annotations
 import argparse, json, sys, re, os, shutil, subprocess, base64
@@ -535,9 +540,19 @@ def main():
     ap.add_argument("--export-graph-json", default="", help="Optional: write nodes/edges JSON to this path")
     ap.add_argument("--catalog", default="", help="Optional: path to master catalog to enrich node metadata (e.g., icon)")
     ap.add_argument("--icon-map", default="", help="Optional: icon map YAML (icon key -> file path) to add icon_file in graph export")
+    ap.add_argument("--ontology-out", default="", help="Optional: folder for the ontology's class/relation diagrams, one per domain")
     args = ap.parse_args()
 
     model = load_model(args.input)
+    if (model.get("meta") or {}).get("format") == "IndustroML-Ontology" or (args.ontology_out and model.get("ontology") is not None):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import ontology as onto_mod
+        onto = model if "classes" in model and "assets" not in model else onto_mod.resolve(model, args.input)
+        folder = args.ontology_out or os.path.dirname(os.path.abspath(args.out))
+        for path in onto_mod.write_diagrams(onto, folder, rankdir=args.direction if args.direction in ("LR", "TB") else "LR"):
+            print(f"Wrote {path}")
+        if "assets" not in model:
+            return
     model = normalize_model(model)
     errs = validate(model)
     if errs:
