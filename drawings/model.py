@@ -51,6 +51,10 @@ class Model:
         self.connections: List[dict] = list(data.get("connections") or [])
         self.order = {a["id"]: k for k, a in
                       enumerate(data.get("assets") or [])}
+        self._conns = {c.get("id"): c for c in self.connections}
+
+    def connection(self, conn_id: str) -> Optional[dict]:
+        return self._conns.get(conn_id)
 
     def asset_of(self, iface: str) -> Optional[str]:
         i = self.interfaces.get(iface)
