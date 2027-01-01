@@ -1,0 +1,151 @@
+{
+ "model": "rd110_40mw.yaml",
+ "sha256": "d9ae94157647cc48705d7126ee91cbb3c550c5253351be31387dd08189c726b0",
+ "generator": "industroml drawings 0.1.0",
+ "drawings": [
+  {
+   "kind": "sld",
+   "sheet": 1,
+   "title": "ELECTRICAL SINGLE LINE DIAGRAM - 110/11 kV INTAKE",
+   "warnings": [],
+   "nodes": 33,
+   "size": "A1",
+   "paper_mm": [
+    841.0,
+    594.0
+   ],
+   "scale": 1.0,
+   "dxf": "rd110_40mw_sld_01.dxf",
+   "pdf": "rd110_40mw_sld_01.pdf",
+   "png": "rd110_40mw_sld_01.png"
+  },
+  {
+   "kind": "sld",
+   "sheet": 2,
+   "title": "ELECTRICAL SINGLE LINE DIAGRAM - BLOCK 1 IT ROOM",
+   "warnings": [],
+   "nodes": 197,
+   "size": "A0",
+   "paper_mm": [
+    1189.0,
+    841.0
+   ],
+   "scale": 1.0,
+   "dxf": "rd110_40mw_sld_02.dxf",
+   "pdf": "rd110_40mw_sld_02.pdf",
+   "png": "rd110_40mw_sld_02.png"
+  },
+  {
+   "kind": "sld",
+   "sheet": 3,
+   "title": "ELECTRICAL SINGLE LINE DIAGRAM - BLOCK 1 MECHANICAL",
+   "warnings": [],
+   "nodes": 93,
+   "size": "A2",
+   "paper_mm": [
+    594.0,
+    420.0
+   ],
+   "scale": 1.0,
+   "dxf": "rd110_40mw_sld_03.dxf",
+   "pdf": "rd110_40mw_sld_03.pdf",
+   "png": "rd110_40mw_sld_03.png"
+  },
+  {
+   "kind": "sld",
+   "sheet": 4,
+   "title": "ELECTRICAL SINGLE LINE DIAGRAM - BLOCK 2 IT ROOM",
+   "warnings": [],
+   "nodes": 197,
+   "size": "A0",
+   "paper_mm": [
+    1189.0,
+    841.0
+   ],
+   "scale": 1.0,
+   "dxf": "rd110_40mw_sld_04.dxf",
+   "pdf": "rd110_40mw_sld_04.pdf",
+   "png": "rd110_40mw_sld_04.png"
+  },
+  {
+   "kind": "sld",
+   "sheet": 5,
+   "title": "ELECTRICAL SINGLE LINE DIAGRAM - BLOCK 2 MECHANICAL",
+   "warnings": [],
+   "nodes": 93,
+   "size": "A2",
+   "paper_mm": [
+    594.0,
+    420.0
+   ],
+   "scale": 1.0,
+   "dxf": "rd110_40mw_sld_05.dxf",
+   "pdf": "rd110_40mw_sld_05.pdf",
+   "png": "rd110_40mw_sld_05.png"
+  },
+  {
+   "kind": "sld",
+   "sheet": 6,
+   "title": "ELECTRICAL SINGLE LINE DIAGRAM - BLOCK 3 IT ROOM",
+   "warnings": [],
+   "nodes": 197,
+   "size": "A0",
+   "paper_mm": [
+    1189.0,
+    841.0
+   ],
+   "scale": 1.0,
+   "dxf": "rd110_40mw_sld_06.dxf",
+   "pdf": "rd110_40mw_sld_06.pdf",
+   "png": "rd110_40mw_sld_06.png"
+  },
+  {
+   "kind": "sld",
+   "sheet": 7,
+   "title": "ELECTRICAL SINGLE LINE DIAGRAM - BLOCK 3 MECHANICAL",
+   "warnings": [],
+   "nodes": 93,
+   "size": "A2",
+   "paper_mm": [
+    594.0,
+    420.0
+   ],
+   "scale": 1.0,
+   "dxf": "rd110_40mw_sld_07.dxf",
+   "pdf": "rd110_40mw_sld_07.pdf",
+   "png": "rd110_40mw_sld_07.png"
+  },
+  {
+   "kind": "sld",
+   "sheet": 8,
+   "title": "ELECTRICAL SINGLE LINE DIAGRAM - BLOCK 4 IT ROOM",
+   "warnings": [],
+   "nodes": 197,
+   "size": "A0",
+   "paper_mm": [
+    1189.0,
+    841.0
+   ],
+   "scale": 1.0,
+   "dxf": "rd110_40mw_sld_08.dxf",
+   "pdf": "rd110_40mw_sld_08.pdf",
+   "png": "rd110_40mw_sld_08.png"
+  },
+  {
+   "kind": "sld",
+   "sheet": 9,
+   "title": "ELECTRICAL SINGLE LINE DIAGRAM - BLOCK 4 MECHANICAL",
+   "warnings": [],
+   "nodes": 93,
+   "size": "A2",
+   "paper_mm": [
+    594.0,
+    420.0
+   ],
+   "scale": 1.0,
+   "dxf": "rd110_40mw_sld_09.dxf",
+   "pdf": "rd110_40mw_sld_09.pdf",
+   "png": "rd110_40mw_sld_09.png"
+  }
+ ]
+}
