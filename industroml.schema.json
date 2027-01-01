@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.com/industroml.schema.json",
   "title": "IndustroML",
-  "description": "Schema for IndustroML v0.2 - cross-domain industrial site modeling. A model validates against the root; an ontology document (meta.format IndustroML-Ontology) validates against #/$defs/ontologyDocument. v0.1 models are valid v0.2 models.",
+  "description": "Schema for IndustroML v0.2 - cross-domain industrial site modeling. A model validates against the root; an ontology document (meta.format IndustroML-Ontology) validates against #/$defs/ontologyDocument. v0.1 models are valid v0.2 models. Fields marked 0.3 are a draft proposal: all optional, so 0.1 and 0.2 files validate unchanged. 0.3 positions are relative to the parent container.",
   "type": "object",
   "required": ["meta", "containers", "assets", "interfaces", "connections"],
   "additionalProperties": false,
@@ -82,7 +82,7 @@
     },
     "containerType": {
       "type": "string",
-      "enum": ["site", "building", "room", "area", "skid", "cabinet", "rack", "tray", "pipe_rack", "conduit"]
+      "enum": ["site", "building", "room", "area", "skid", "cabinet", "rack", "tray", "pipe_rack", "conduit", "containment"]
     },
     "assetKind": {
       "type": "string",
@@ -107,7 +107,9 @@
         "heat_detector","horn_strobe","manual_call_point","safety_plc","interlock_switch",
         "ring_main_unit","static_transfer_switch","pdu","utility_supply",
         "chiller","dry_cooler","cooling_tower","cdu","crah","expansion_tank","air_separator","header",
-        "tee","flexible_connection","load"
+        "tee","flexible_connection","load",
+        "gpu_server","gpu_rack_system","infiniband_switch","nvlink_switch","storage_node","power_shelf",
+        "busway","busway_tap_off","rack_coolant_manifold","fan_wall","rear_door_heat_exchanger"
       ]
     },
     "medium": {
@@ -116,12 +118,13 @@
         "ac_lv_3ph","ac_lv_1ph","ac_hv_3ph","dc_lv",
         "pipe_flanged","pipe_welded",
         "ethernet_rj45","ethernet_fiber","serial_rs485",
-        "di_dry","do_relay","ai_4_20mA","ao_4_20mA"
+        "di_dry","do_relay","ai_4_20mA","ao_4_20mA",
+        "pipe_quick_disconnect","copper_dac"
       ]
     },
     "connectionType": {
       "type": "string",
-      "enum": ["cable","pipe","data_link","io_link"]
+      "enum": ["cable","pipe","data_link","io_link","busbar","busway","line"]
     },
     "referenceAttributes": {
       "type": "object",
@@ -188,6 +191,60 @@
         { "type": "object", "additionalProperties": true }
       ]
     },
+    "vec3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+    "physicalPlacement": {
+      "type": "object",
+      "description": "0.3: where an asset or container physically sits, relative to its parent container (an asset's container, a container's parent): the parent's placement is applied first, and a container without one counts as the identity, so top-level positions are in the site frame (mm, right-handed, z up). The origin is the min corner of envelope_mm before rotation; rot_deg turns it about +z through that origin, anticlockwise seen from above. Separate from `schematic`, which is where a symbol sits on a drawing.",
+      "required": ["pos_mm"],
+      "additionalProperties": false,
+      "properties": {
+        "pos_mm": { "$ref": "#/$defs/vec3" },
+        "rot_deg": { "type": "number", "default": 0, "description": "Any angle; a tool that handles only some (pipe routing: multiples of 90) refuses the rest with a reason." }
+      }
+    },
+    "envelope": {
+      "type": "object",
+      "description": "0.3: outline box in mm along the local x, y and z axes, as in the dcforge equipment catalogue's envelope_mm.",
+      "required": ["w", "d", "h"],
+      "additionalProperties": false,
+      "properties": {
+        "w": { "type": "number", "exclusiveMinimum": 0 },
+        "d": { "type": "number", "exclusiveMinimum": 0 },
+        "h": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "portPlacement": {
+      "type": "object",
+      "description": "0.3: where a port sits on its asset (mm, local to the asset's placement origin) and its outward direction from the equipment face.",
+      "required": ["pos_mm"],
+      "additionalProperties": false,
+      "properties": {
+        "pos_mm": { "$ref": "#/$defs/vec3" },
+        "dir": { "$ref": "#/$defs/vec3", "description": "outward direction; along an axis for pipe nozzles" }
+      }
+    },
+    "sourcedLength": {
+      "type": "object",
+      "description": "0.3: route length and where the figure came from. Takes precedence over attributes.length_m when both are given.",
+      "required": ["m", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "m": { "type": "number", "exclusiveMinimum": 0 },
+        "source": { "enum": ["estimate", "measured", "routed"] },
+        "basis": { "type": "string" }
+      }
+    },
+    "sourcedCurrent": {
+      "type": "object",
+      "description": "0.3: the current an electrical circuit is designed to carry, and where the figure came from. Cable sizing uses it in place of the downstream device's rating, which for a switchboard or busway is a busbar rating, not the circuit's.",
+      "required": ["a", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "a": { "type": "number", "exclusiveMinimum": 0 },
+        "source": { "enum": ["estimate", "measured", "calculated"] },
+        "basis": { "type": "string" }
+      }
+    },
     "container": {
       "type": "object",
       "required": ["id", "name", "type"],
@@ -197,7 +254,9 @@
         "name": { "type": "string" },
         "type": { "$ref": "#/$defs/containerType" },
         "parent": { "$ref": "#/$defs/id" },
-        "attributes": { "$ref": "#/$defs/extendedAttributes" }
+        "attributes": { "$ref": "#/$defs/extendedAttributes" },
+        "placement": { "$ref": "#/$defs/physicalPlacement" },
+        "envelope_mm": { "$ref": "#/$defs/envelope" }
       }
     },
     "asset": {
@@ -212,7 +271,9 @@
         "container": { "$ref": "#/$defs/id" },
         "attributes": { "$ref": "#/$defs/extendedAttributes" },
         "labels": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
-        "schematic": { "$ref": "#/$defs/schematicPlacement" }
+        "schematic": { "$ref": "#/$defs/schematicPlacement" },
+        "placement": { "$ref": "#/$defs/physicalPlacement" },
+        "envelope_mm": { "$ref": "#/$defs/envelope" }
       }
     },
     "interface": {
@@ -226,7 +287,8 @@
         "domain": { "$ref": "#/$defs/domain" },
         "medium": { "$ref": "#/$defs/medium" },
         "role": { "$ref": "#/$defs/interfaceRole" },
-        "attributes": { "$ref": "#/$defs/extendedAttributes" }
+        "attributes": { "$ref": "#/$defs/extendedAttributes" },
+        "placement": { "$ref": "#/$defs/portPlacement" }
       }
     },
     "connection": {
@@ -244,7 +306,10 @@
           "items": { "$ref": "#/$defs/id" },
           "description": "Optional waypoints: trays, conduits, racks"
         },
-        "schematic": { "$ref": "#/$defs/schematicPath" }
+        "schematic": { "$ref": "#/$defs/schematicPath" },
+        "length": { "$ref": "#/$defs/sourcedLength" },
+        "design_current": { "$ref": "#/$defs/sourcedCurrent" },
+        "state": { "enum": ["closed", "normally_open", "standby"], "default": "closed", "description": "0.3: switching state in normal operation (electrical)" }
       }
     },
     "multiplicity": {
